@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>commit-ledger</title>
+  <!--
+  The steps page of commit-ledger, served by server.py from 127.0.0.1 only.
+
+  This file is markup only. Styles: pages/app.css. Behaviour: pages/app.js, which
+  loads each step's module from features/<name>/ (next to its Python code),
+  with shared helpers in core/web/. No build step: what you read is what runs.
+
+  How it works: every 2 s the page fetches GET /api/state and each step
+  redraws itself; the live log streams from GET /api/logs; buttons start
+  jobs in the Python process, so closing this tab doesn't stop them.
+-->
+  <link rel="stylesheet" href="/ui/pages/app.css">
+</head>
+
+<body>
+  <header>
+    <h1>commit-ledger</h1>
+    <div class="privacy">Your data stays on this computer. <span>The only connections: your code hosts’ APIs (Bitbucket,
+        GitHub…), and one 32-byte hash to OpenTimestamps.</span></div>
+    <span id="jobBadge">Loading…</span>
+  </header>
+
+  <div class="layout">
+    <div class="steps">
+
+      <section class="step" id="s1">
+        <div class="step-head">
+          <div class="num">1</div>
+          <h2>Install</h2><span class="pill done">done</span>
+        </div>
+        <div class="body">
+          <p class="lede" style="margin:0">You’re running it. Everything is saved in this folder: settings in <span
+              class="mono">.env</span>, progress in <span class="mono">data/</span>, logs in <span
+              class="mono">logs/</span>.</p>
+        </div>
+      </section>
+
+      <section class="step" id="s2">
+        <div class="step-head">
+          <div class="num">2</div>
+          <h2>Connect your sources</h2><span class="pill" id="p2"></span>
+        </div>
+        <div class="body">
+          <p class="lede">Add every place your commits live: Bitbucket, GitHub, or several of each. Settings go to <span
+              class="mono">sources.json</span>; tokens go to <span class="mono">.env</span> (readable by you only) and
+            are only ever sent to their own platform.</p>
+          <h3 class="sub">About you</h3>
+          <div class="grid">
+            <label class="f"><span>Your commit emails <small> ( every email you’ve committed with, on any
+                  platform ) </small></span><input type="text" id="MY_EMAILS"
+                placeholder="you@company.com, you@laptop.local"></label>
+            <label class="f"><span></span>Default ticket pattern <small> ( regex, e.g. ENC-20938; a source can override
+                it ) </small></span><input type="text" id="TICKET_PATTERN"></label>
+          </div>
+          <details class="adv">
+            <summary>Advanced</summary>
+            <div class="grid" style="margin-top:10px">
+              <label class="check"><input type="checkbox" id="SKIP_MERGE_COMMITS"> Skip merge commits (they’d count
+                others’ work as yours)</label>
+              <label class="check"><input type="checkbox" id="EXPORT_REPO_NAMES"> Publish real repo names (otherwise
+                repo-1, repo-2…)</label>
+            </div>
+          </details>
+          <h3 class="sub">Sources</h3>
+          <div id="sourceList"></div>
+          <div class="row" id="addButtons"></div>
+          <div class="row">
+            <button class="primary" id="saveSettings">Save</button>
+            <button id="testConn">Test connections</button>
+            <span class="note" id="settingsMsg"></span>
+          </div>
+        </div>
+      </section>
+
+      <section class="step" id="s3">
+        <div class="step-head">
+          <div class="num">3</div>
+          <h2>Collect your commits</h2><span class="pill" id="p3"></span>
+        </div>
+        <div class="body">
+          <p class="lede">Lists every commit in your repos and keeps yours, then fetches files and lines changed for
+            each. Paced under each platform’s hourly limit, so a big Bitbucket history can take a few hours (GitHub is
+            much faster). Stop and resume any time.</p>
+          <div id="repoTable"></div>
+          <div id="detailProgress"></div>
+          <div class="row">
+            <button class="primary" id="runCollect">Start</button>
+            <button class="danger" id="stopJob">Stop</button>
+            <button id="retryFailed" hidden>Retry failed</button>
+          </div>
+          <div id="failed"></div>
+        </div>
+      </section>
+
+      <section class="step" id="s4">
+        <div class="step-head">
+          <div class="num">4</div>
+          <h2>Seal</h2><span class="pill" id="p4"></span>
+        </div>
+        <div class="body">
+          <p class="lede">Builds a salted Merkle tree over your commit rows and keeps its root: one hash that changes if
+            any row changes. Anyone can later recompute it from what you publish.</p>
+          <div id="sealInfo"></div>
+          <div class="row"><button class="primary" id="runSeal">Seal</button></div>
+        </div>
+      </section>
+
+      <section class="step" id="s5">
+        <div class="step-head">
+          <div class="num">5</div>
+          <h2>Timestamp</h2><span class="pill" id="p5"></span>
+        </div>
+        <div class="body">
+          <p class="lede">Proves the sealed data existed today. Sends <strong>only the 32-byte root</strong> to public
+            OpenTimestamps servers, which anchor it in Bitcoin within a few hours. The salts mean the root reveals
+            nothing.</p>
+          <div id="stampInfo"></div>
+          <div class="row"><button class="primary" id="runStamp">Timestamp</button></div>
+        </div>
+      </section>
+
+      <section class="step" id="s6">
+        <div class="step-head">
+          <div class="num">6</div>
+          <h2>Review</h2><span class="pill" id="p6"></span>
+        </div>
+        <div class="body">
+          <p class="lede">Word cloud and ticket timeline from your commit messages and file names. Hide anything under
+            NDA, block client names, give tickets public names. Commit messages never leave this computer.</p>
+          <div class="row"><button class="primary" id="openReview">Open review</button><span class="note"
+              id="reviewMsg"></span></div>
+        </div>
+      </section>
+
+      <section class="step" id="s7">
+        <div class="step-head">
+          <div class="num">7</div>
+          <h2>Export</h2><span class="pill" id="p7"></span>
+        </div>
+        <div class="body">
+          <p class="lede">Done from the bottom of the review page: a leak check, then <span
+              class="mono">export/public.json</span> and <span class="mono">export/root.ots</span>. Those two files are
+            what you upload to the site.</p>
+          <div id="exportInfo"></div>
+        </div>
+      </section>
+    </div>
+
+    <aside>
+      <div class="lh">Live log <span class="note" id="logFile"></span></div>
+      <div id="log"></div>
+    </aside>
+  </div>
+
+  <script type="module" src="/ui/pages/app.js"></script>
+</body>
+
+</html>

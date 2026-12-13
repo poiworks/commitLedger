@@ -1,0 +1,10 @@
+# Everything below holds your data or your token – never commit it.
+.env
+sources.json
+/data/
+/logs/
+/review/
+/seal/
+/export/
+__pycache__/
+*.pyc

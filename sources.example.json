@@ -1,0 +1,24 @@
+[
+  {
+    "id": "bitbucket-1",
+    "provider": "bitbucket",
+    "label": "Client A",
+    "email": "you@company.com",
+    "workspace": "acme",
+    "repos": [
+      "web-app",
+      "api"
+    ]
+  },
+  {
+    "id": "github-1",
+    "provider": "github",
+    "label": "Open source",
+    "owner": "your-login",
+    "repos": [
+      "dotfiles",
+      "some-org/some-tool"
+    ],
+    "ticket_pattern": "#\\d+"
+  }
+]
