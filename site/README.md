@@ -7,7 +7,7 @@ export/<project>/public.json
 export/<project>/seals/repo-1-batch-1.ots, repo-1-batch-2.ots, …
 ```
 
-Drop that folder (or `public.json` and its `.ots` files) on the site, and it:
+Drop that folder (or `public.json` and its `.ots` files, or a PDF the site made) on the site, and it:
 
 - **checks every seal batch** by recomputing its Merkle root from its commit rows, in your browser. A batch is one repo's commits sealed in one run of the tool; commits collected months later get their own batch;
 - **reads each batch's timestamp proof** and says whether it's pending or confirmed in Bitcoin. Proofs are matched to batches by the root inside them, so file names don't matter;
@@ -81,6 +81,7 @@ site/
       settings/             SettingsMenu: save / load / reset
       documents/            DocumentsPanel (referee, both PDFs, how to sign), recordPdf.js (jsPDF +
                             svg2pdf), letterPdf.js (pdf-lib), signature.js (the /Sig field),
+                            evidence.js (attach / read public.json + proofs, signatures) + tests,
                             letterRtf.js, pdfText.js
       letter/               LetterEditor, ConsentDialog, localAi.js (Chrome's Prompt API),
                             prompt.js (facts, prompt, template, placeholders) + tests
@@ -131,6 +132,26 @@ The record page has a **Proof of work** panel. Everything in it happens in the b
    - Without on-device AI (another browser or older hardware), **Start from a template** gives the same structure to fill in.
    - Exports: a letter PDF with a signature field (its footer names the record and its seal roots), an editable `.rtf` for Word, or copy the text.
 4. **Get them signed.** The referee opens each PDF in Adobe Acrobat Reader (free) or their company's signing tool and signs in the field. Signing locks the file, so a later change shows the signature as broken.
+
+### Each PDF carries its own evidence
+
+Both PDFs have `public.json` and the `.ots` proof of every seal batch attached inside them (`documents/evidence.js`). The full seal roots are printed on the page and also stored in the document's properties. So:
+
+- **The PDF alone is enough to check.** Drop it on the site (signed or not). The attachments are taken out and verified exactly like an export folder. Dropping the record and the letter together works too.
+- **The signature covers the evidence.** A referee's signature applies to the whole file, attachments included. Change one number in the attached record and both the seal and the signature break.
+- **What the site reports about a PDF:**
+  - whether the roots printed in it match its attached record;
+  - for each signature field, whether it's signed, by whom and when (as the file states);
+  - whether anything was added to the file after signing.
+- **What it doesn't do:** check the certificate behind a signature. Deciding whom to trust is a job for Acrobat Reader or the company's signing tool, and the page says so.
+- **Bitcoin:** a confirmed proof names its block. The site reports that, and points to opentimestamps.org to confirm it against the blockchain (the site's security policy doesn't let it fetch block data).
+
+When a PDF is dropped, the site switches to a **read-only viewer**, because the record belongs to someone else:
+- A large **verdict** comes first (only for a dropped PDF; your own folder shows the Verification panel as before): *Verified*, *Verified and signed by …*, *Sealed, but not fully timestamped*, or *Not verified*, with the checks behind it (`verify/verdict.js`).
+- There's no Proof of work panel, no editing and no Settings, and nothing is saved in the reader's browser.
+- The page looks the way the candidate set it up (details, chart titles, colours, chosen views), because those display settings travel in the PDF as `commitledger-view.json`. They aren't part of the seal, but the referee's signature covers them.
+
+Attachments are compressed: the 695 KB demo record adds about 120 KB to a PDF. Any PDF reader can open them (the paperclip panel), and `pdfdetach -list file.pdf` lists them.
 
 The PDFs use Helvetica and Courier, which every PDF reader has, so no fonts are embedded. Characters outside Western European text become their nearest ASCII form. The PDF libraries are only loaded when you click a download button. `SITE_URL` in `src/config.js` is printed on both PDFs as the place to check the record.
 

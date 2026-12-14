@@ -38,8 +38,8 @@ export default function DropZone() {
           <Icon name="upload" className="size-6" />
         </div>
         <p className="mt-3 font-bold text-ink">{status === 'loading' ? 'Checking…' : 'Drop a project’s export folder'}</p>
-        <p className="mt-1 text-sm text-muted"><span className="font-mono text-xs">export/&lt;project&gt;/</span>, or its public.json and the .ots files in <span className="font-mono text-xs">seals/</span>. Click to choose files.</p>
-        <input ref={input} type="file" multiple accept=".json,.ots,application/json" className="hidden"
+        <p className="mt-1 text-sm text-muted"><span className="font-mono text-xs">export/&lt;project&gt;/</span>, or its public.json and the .ots files in <span className="font-mono text-xs">seals/</span>, or a PDF made here (signed or not). Click to choose files.</p>
+        <input ref={input} type="file" multiple accept=".json,.ots,.pdf,application/json,application/pdf" className="hidden"
           onChange={(e) => e.target.files.length && load(e.target.files)} />
       </div>
 

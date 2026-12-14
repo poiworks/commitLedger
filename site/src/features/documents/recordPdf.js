@@ -1,7 +1,7 @@
 /**
  * recordPdf.js – the work record as an A4 PDF: one project, ready to sign.
  *
- *   buildRecordPdf({ record, verification, details, referee, charts, siteUrl, date }) → Uint8Array
+ *   buildRecordPdf({ record, recordBytes, otsFiles, verification, details, referee, charts, siteUrl, date }) → Uint8Array
  *   charts: [{ title, description, svg: SVGElement }] – the charts as they are
  *           on the page (DocumentsPanel collects them), so hidden charts and
  *           your titles, descriptions and colours carry over.
@@ -15,12 +15,16 @@
  *      and company, and a real signature field
  *
  * jsPDF draws the pages; pdf-lib then adds the signature field (jsPDF can't
- * make /Sig fields). The libraries are loaded only when you click Download.
+ * make /Sig fields) and attaches the evidence: public.json and the .ots
+ * proofs (evidence.js). Dropping this PDF on the site checks it, and the
+ * referee's signature covers the attachments too. The libraries are loaded
+ * only when you click Download.
  */
 import { jsPDF } from 'jspdf';
 import 'svg2pdf.js';
 import { PDFDocument } from 'pdf-lib';
 import { monthLabel } from '../profile/details.js';
+import { attachEvidence } from './evidence.js';
 import { addSignatureField } from './signature.js';
 import { pdfSafe, shortRoot } from './pdfText.js';
 
@@ -79,7 +83,7 @@ function printable(svg) {
   return { copy, width, height };
 }
 
-export async function buildRecordPdf({ record, verification, details, referee, charts, siteUrl, date = new Date() }) {
+export async function buildRecordPdf({ record, recordBytes, otsFiles, verification, view, details, referee, charts, siteUrl, date = new Date() }) {
   const doc = new jsPDF({ unit: 'pt', format: 'a4', compress: true });
   const s = record.summary || {};
   const project = record.project?.name || 'Work record';
@@ -193,9 +197,19 @@ export async function buildRecordPdf({ record, verification, details, referee, c
     y += 16;
   }
   y += 8;
-  para(`How to check: open ${siteUrl} and drop this record's export folder (public.json and its seals/ folder). `
-    + 'Every row is hashed again in the browser and compared with the roots above; each root\'s .ots file proves when it was sealed. '
-    + 'Full roots are in public.json under seal.batches.', { size: 8.5, c: C.muted });
+  // The full roots, so they can be matched exactly (the table shows the start of each)
+  y += 2;
+  font('bold', 7.5); color(C.muted); space(12); doc.text('SEAL ROOTS', M, y + 8); y += 12;
+  for (const b of verification.batches) {
+    space(12);
+    doc.setFont('courier', 'normal'); doc.setFontSize(7.5); color(C.body);
+    doc.text(pdfSafe(`${b.repo ? `${b.repo} #${b.batch}` : 'all'}  ${b.root}`), M, y + 8);
+    y += 11;
+  }
+  y += 6;
+  para(`How to check: this PDF carries its own evidence. The record (public.json) and the timestamp proof of every batch are attached to it. `
+    + `Drop this file on ${siteUrl}: every row is hashed again in the browser and compared with the roots above, and each proof shows when its batch was sealed. `
+    + 'Once signed, the signature covers the attachments too.', { size: 8.5, c: C.muted });
 
   // ── Charts ──────────────────────────────────────────────────────────────
   for (const chart of charts) {
@@ -258,7 +272,7 @@ export async function buildRecordPdf({ record, verification, details, referee, c
     doc.setPage(i);
     doc.setDrawColor(...C.line); doc.line(M, H - M + 6, W - M, H - M + 6);
     font('normal', 7.5); color(C.muted);
-    doc.text(pdfSafe(`${details.name ? `${details.name}  ·  ` : ''}${project}  ·  Proof of work generated ${day(date)}  ·  Check it at ${siteUrl}`), M, H - M + 18);
+    doc.text(pdfSafe(`${details.name ? `${details.name}  ·  ` : ''}${project}  ·  Proof of work generated ${day(date)}  ·  Check it: drop this PDF on ${siteUrl}`), M, H - M + 18);
     doc.text(`${i} / ${pages}`, W - M, H - M + 18, { align: 'right' });
   }
 
@@ -267,5 +281,6 @@ export async function buildRecordPdf({ record, verification, details, referee, c
   const page = out.getPage(sig.page - 1);
   addSignatureField(out, page, { x: sig.x, y: H - sig.y - sig.height, width: sig.width, height: sig.height },
     { name: 'RefereeConfirmation', tooltip: `Signature of ${referee.name || 'the referee'}` });
+  await attachEvidence(out, { recordBytes, record, otsFiles, verification, view, date });
   return out.save();
 }

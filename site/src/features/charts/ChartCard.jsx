@@ -19,7 +19,7 @@ import { PALETTES } from '../../theme/palettes.js';
 const field = 'w-full rounded-lg border border-line-strong px-3 py-2 focus:border-brand-500 focus:outline-none';
 
 export default function ChartCard({ id, defaultTitle, defaultDescription, toolbar, footer, children }) {
-  const { chart, setChart } = useSettings();
+  const { chart, setChart, readOnly } = useSettings();   // readOnly: viewing someone's PDF – no Edit / Hide
   const saved = chart(id);
   const title = saved.title ?? defaultTitle;
   const description = saved.description ?? defaultDescription;
@@ -61,7 +61,7 @@ export default function ChartCard({ id, defaultTitle, defaultDescription, toolba
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {toolbar}
-          {!editing && (
+          {!editing && !readOnly && (
             <>
               <button type="button" className="btn-secondary px-3 py-1.5" onClick={() => setEditing(true)} title="Edit title, description and colours">
                 <Icon name="pencil" className="size-4" /> Edit

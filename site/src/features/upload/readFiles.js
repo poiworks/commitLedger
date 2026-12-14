@@ -1,7 +1,7 @@
 /**
  * readFiles.js – turn dropped / chosen files into a record.
  *
- *   readFiles(fileList) → { record, otsFiles: [{name, bytes}], names: {json, ots: [name]}, problems: [string] }
+ *   readFiles(fileList) → { record, recordBytes, otsFiles: [{name, bytes}], names: {json, ots: [name]}, pdfs: [...], problems: [string] }
  *   filesFromDrop(dataTransfer) → File[]   (folders included, read recursively)
  *
  * The local tool exports one folder per project:
@@ -13,6 +13,10 @@
  * names don't matter: we tell them apart by content, and verify.js matches
  * each proof to its seal batch by the root inside it. Older exports
  * (public.json + root.ots) still work.
+ *
+ * Or drop a PDF the site made (the work record or the letter, signed or not):
+ * public.json and the proofs are attached inside it (documents/evidence.js),
+ * so they're taken out and checked the same way. pdf-lib is loaded only then.
  *
  * Files are read in memory with the browser's File API. Nothing is uploaded.
  */
@@ -32,6 +36,7 @@ export function checkRecord(record) {
   return problems;
 }
 
+const isPdf = (bytes) => bytes.length > 5 && new TextDecoder().decode(bytes.subarray(0, 5)) === '%PDF-';
 const isOts = (bytes) => bytes.length > 31 && new TextDecoder().decode(bytes.subarray(1, 15)) === 'OpenTimestamps';
 
 /** Everything that was dropped, with folders opened (Chrome, Edge, Firefox and Safari all support this). */
@@ -59,14 +64,39 @@ export async function filesFromDrop(dataTransfer) {
 }
 
 /** Only these are read; anything else in a dropped folder (a .DS_Store, notes) is skipped quietly. */
-const wanted = (name) => /\.(json|ots)$/i.test(name);
+const wanted = (name) => /\.(json|ots|pdf)$/i.test(name);
 
 export async function readFiles(fileList) {
-  const out = { record: null, otsFiles: [], names: { ots: [] }, problems: [] };
+  const out = { record: null, recordBytes: null, otsFiles: [], names: { ots: [] }, pdfs: [], view: null, problems: [] };
   const all = Array.from(fileList);
-  const files = all.some((f) => wanted(f.name)) ? all.filter((f) => wanted(f.name)) : all;
-  for (const file of files) {
-    const bytes = new Uint8Array(await file.arrayBuffer());
+  const picked = all.some((f) => wanted(f.name)) ? all.filter((f) => wanted(f.name)) : all;
+  const files = [];
+  for (const file of picked) files.push({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+
+  // A commitLedger PDF: take out what's attached, then read it like dropped files.
+  for (const file of [...files]) {
+    if (!isPdf(file.bytes)) continue;
+    files.splice(files.indexOf(file), 1);
+    try {
+      const { readEvidence } = await import('../documents/evidence.js');
+      const ev = await readEvidence(file.bytes);
+      if (!ev.files.some((f) => /\.json$/i.test(f.name))) {
+        out.problems.push(`${file.name}: this PDF has no commitLedger record attached. Only PDFs made by this site carry one.`);
+        continue;
+      }
+      out.pdfs.push({ name: file.name, title: ev.title, roots: ev.roots, signatures: ev.signatures, attached: ev.files.map((f) => f.name) });
+      files.push(...ev.files);
+    } catch (e) {
+      out.problems.push(`${file.name}: couldn’t read this PDF (${e.message}).`);
+    }
+  }
+
+  const same = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
+  for (const { name, bytes } of files) {
+    const file = { name };
+    // The letter and the record carry the same attachments: identical copies are fine.
+    if (isOts(bytes) && out.otsFiles.some((f) => same(f.bytes, bytes))) continue;
+    if (out.recordBytes && same(out.recordBytes, bytes)) continue;
     if (isOts(bytes)) {
       out.otsFiles.push({ name: file.name, bytes });
       out.names.ots.push(file.name);
@@ -74,6 +104,12 @@ export async function readFiles(fileList) {
     }
     try {
       const record = JSON.parse(new TextDecoder().decode(bytes));
+      // The candidate's view settings, attached to PDFs made here (evidence.js)
+      if (String(record?.schema || '').startsWith('commit-ledger-site-settings/')) {
+        if (out.pdfs.length) out.view = record;
+        else out.problems.push(`${file.name}: this is a settings file. Load it from Settings once a record is open.`);
+        continue;
+      }
       const problems = checkRecord(record);
       if (problems.length && !record.schema?.startsWith?.('commit-ledger-public/')) {
         out.problems.push(`${file.name}: ${problems[0]}`);
@@ -84,7 +120,8 @@ export async function readFiles(fileList) {
         continue;
       }
       out.record = record;
-      out.names.json = file.name;
+      out.recordBytes = bytes;
+      out.names.json = out.pdfs.length ? `${file.name} (inside ${out.pdfs.map((p) => p.name).join(', ')})` : file.name;
       out.problems.push(...problems);
     } catch {
       out.problems.push(`${file.name}: not a public.json or a .ots file.`);
@@ -98,7 +135,8 @@ export async function readDemo() {
   const base = import.meta.env.BASE_URL;
   const json = await fetch(`${base}demo/public.json`);
   if (!json.ok) throw new Error('Could not load the demo record.');
-  const record = await json.json();
+  const recordBytes = new Uint8Array(await json.arrayBuffer());
+  const record = JSON.parse(new TextDecoder().decode(recordBytes));
   const files = (record.seal?.batches || []).map((b) => b.timestamp?.file).filter(Boolean);
   const otsFiles = (await Promise.all(files.map(async (file) => {
     const res = await fetch(`${base}demo/${file}`);
@@ -106,6 +144,8 @@ export async function readDemo() {
   }))).filter(Boolean);
   return {
     record,
+    recordBytes,
+    pdfs: [],
     otsFiles,
     names: { json: 'demo public.json', ots: otsFiles.map((f) => f.name) },
     problems: [],

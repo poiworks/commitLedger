@@ -54,7 +54,7 @@ function DetailsForm({ shown, onDone }) {
 
 export default function ProfileHeader() {
   const { record } = useRecord();
-  const { details } = useSettings();
+  const { details, readOnly } = useSettings();       // readOnly: viewing someone's PDF
   const [editing, setEditing] = useState(false);
   const d = effectiveDetails(details, record);
   const link = safeLink(d.link);
@@ -66,7 +66,7 @@ export default function ProfileHeader() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="eyebrow">Work record{record?.project?.name ? ` · ${record.project.name}` : ''}</p>
-          <h1 className="mt-1 text-3xl font-black tracking-tight text-ink">{d.name || 'Your work record'}</h1>
+          <h1 className="mt-1 text-3xl font-black tracking-tight text-ink">{d.name || (readOnly ? 'Work record' : 'Your work record')}</h1>
           {roleLine && <p className="mt-1 text-lg text-body">{roleLine}</p>}
           <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted">
             {dates && <span>{dates}</span>}
@@ -77,7 +77,7 @@ export default function ProfileHeader() {
           {record?.project?.description && <p className="mt-2 text-sm font-bold text-brand-800">{record.project.description}</p>}
           {d.about && !editing && <p className="mt-3 max-w-3xl text-body">{d.about}</p>}
         </div>
-        {!editing && (
+        {!editing && !readOnly && (
           <button type="button" className="btn-secondary px-3 py-1.5" onClick={() => setEditing(true)}>
             <Icon name="pencil" className="size-4" /> {d.name ? 'Edit details' : 'Add your details'}
           </button>

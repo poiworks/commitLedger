@@ -5,7 +5,8 @@
  *   const [value, setValue] = usePersistentState('key', defaultValue)
  *
  * Same as useState, but saved. If storage is blocked (private mode, some
- * embedded viewers) it quietly behaves like plain useState.
+ * embedded viewers) it quietly behaves like plain useState. A null key means
+ * "don't save at all" (the read-only viewer for a dropped PDF).
  */
 import { useEffect, useState } from 'react';
 
@@ -29,7 +30,7 @@ export function writeStored(key, value) {
 }
 
 export function usePersistentState(key, fallback) {
-  const [value, setValue] = useState(() => readStored(key, fallback));
-  useEffect(() => writeStored(key, value), [key, value]);
+  const [value, setValue] = useState(() => (key ? readStored(key, fallback) : fallback));
+  useEffect(() => { if (key) writeStored(key, value); }, [key, value]);
   return [value, setValue];
 }
