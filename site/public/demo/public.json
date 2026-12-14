@@ -40,7 +40,7 @@
         "createdAt": "2026-12-14T12:49:40Z",
         "timestamp": {
           "file": "seals/repo-1-batch-1.ots",
-          "createdAt": "2026-12-14T12:49:40Z",
+          "createdAt": "2026-12-14T19:21:48Z",
           "standard": "OpenTimestamps"
         }
       },
@@ -54,7 +54,7 @@
         "createdAt": "2026-12-14T12:49:40Z",
         "timestamp": {
           "file": "seals/repo-1-batch-2.ots",
-          "createdAt": "2026-12-14T12:49:40Z",
+          "createdAt": "2026-12-14T19:21:48Z",
           "standard": "OpenTimestamps"
         }
       }
