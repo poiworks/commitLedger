@@ -46,7 +46,36 @@ npm run preview    # serve dist/ to try the production build, CSP included
 
 Node 20 or newer. **Try it with demo data** on the first screen loads `public/demo/`, which comes from the local tool's synthetic test history.
 
-**Hosting.** `.github/workflows/site.yml` builds and publishes to GitHub Pages on every push to `main` that touches `site/`. One-time setup: repo **Settings → Pages → Source: GitHub Actions**.
+**Hosting.** The site is live at **https://commitledger.dev**, served by GitHub Pages from `poiworks/commitLedger`. `.github/workflows/site.yml` runs the tests, builds, and publishes on every push to `main` that touches `site/` (or by hand: Actions → Site → Run workflow). The one-time setup is in [Hosting](#hosting-one-time-setup) below.
+
+## Hosting: one-time setup
+
+GitHub Pages at the bare domain `commitledger.dev`, with `www` redirecting to it. The DNS is at Namecheap. Do the steps in this order: claiming the domain on GitHub before pointing DNS at it stops anyone else from hosting a page on it.
+
+1. **Verify the domain for the organization.** In github.com/poiworks: **Settings → Pages → Add a domain**, then enter `commitledger.dev`. GitHub shows a TXT record. Add it at Namecheap (step 3), come back, and click **Verify**. Keep that TXT record for good.
+2. **Turn on Pages for the repo.** In poiworks/commitLedger: **Settings → Pages**. Set **Source** to *GitHub Actions* and **Custom domain** to `commitledger.dev`, then **Save**.
+3. **DNS at Namecheap.** Go to **Domain List → Manage → Advanced DNS**. Delete Namecheap's default parking records (a *CNAME* `www → parkingpage.namecheap.com` and a *URL Redirect* on `@`), then add:
+
+   | Type | Host | Value |
+   |---|---|---|
+   | A | `@` | `185.199.108.153` |
+   | A | `@` | `185.199.109.153` |
+   | A | `@` | `185.199.110.153` |
+   | A | `@` | `185.199.111.153` |
+   | AAAA | `@` | `2606:50c0:8000::153` |
+   | AAAA | `@` | `2606:50c0:8001::153` |
+   | AAAA | `@` | `2606:50c0:8002::153` |
+   | AAAA | `@` | `2606:50c0:8003::153` |
+   | CNAME | `www` | `poiworks.github.io.` |
+   | TXT | `_github-pages-challenge-poiworks` | the value GitHub showed in step 1 |
+
+   Namecheap adds the domain to the host itself, so the host is `@`, not `commitledger.dev`. Don't add a wildcard (`*`) record.
+4. **Deploy.** Push to `main`, or open **Actions → Site → Run workflow**. The run's deploy job links to the site.
+5. **HTTPS.** Once the DNS check in **Settings → Pages** turns green, tick **Enforce HTTPS**. GitHub's certificate can take a while to appear. `.dev` domains only work over HTTPS (browsers enforce it), so until the certificate exists the browser shows an error rather than an insecure page. That's expected; wait and refresh.
+
+Check from a terminal: `dig commitledger.dev +short` should list the four `185.199.*` addresses, and `dig www.commitledger.dev +short` should show `poiworks.github.io`. DNS changes can take up to a day, but usually take minutes.
+
+If you ever host somewhere else, the build in `dist/` is plain static files with relative paths: any static host works, and so does opening `index.html` locally.
 
 ## How it's organised
 

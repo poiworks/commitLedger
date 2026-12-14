@@ -4,9 +4,13 @@
 // static host (GitHub Pages) can serve. There is no backend.
 //
 // Privacy: in the production build a Content-Security-Policy is added to
-// index.html that forbids the page from making ANY network request
-// (connect-src 'none'). Dropped files are read in memory and can't be sent
-// anywhere, even by a bug or a compromised dependency.
+// index.html that only lets the page talk to its own origin (connect-src
+// 'self', for the demo record). Dropped files are read in memory and can't be
+// sent anywhere else, even by a bug or a compromised dependency.
+//
+// Hosting: GitHub Pages at https://commitledger.dev (.github/workflows/site.yml).
+// base './' keeps every path relative, so the same build also works under
+// poiworks.github.io/commitLedger/ or opened from a local folder.
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
