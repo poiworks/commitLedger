@@ -1,0 +1,44 @@
+/*
+ * colors.css – every colour of the site, in one place.
+ *
+ * Tailwind 4 reads the @theme block: a variable named --color-brand-600
+ * becomes the classes bg-brand-600, text-brand-600, border-brand-600 …
+ * Change a value here and the whole site follows.
+ *
+ * Two layers:
+ *   brand-*   the corporate blue scale
+ *   ink, muted, line, surface, canvas …  semantic names used by components
+ *             (prefer these in components: they say what a colour is FOR)
+ *
+ * Chart colours are separate (theme/palettes.js) because the user picks them.
+ */
+@theme {
+  /* Corporate blue */
+  --color-brand-50: #eff5ff;
+  --color-brand-100: #dbe8fe;
+  --color-brand-200: #bfd5fe;
+  --color-brand-300: #93b8fd;
+  --color-brand-400: #6093fa;
+  --color-brand-500: #3b6ff6;
+  --color-brand-600: #1d4ed8;
+  --color-brand-700: #1a3fb0;
+  --color-brand-800: #1b3589;
+  --color-brand-900: #1c2f6b;
+
+  /* Semantic */
+  --color-canvas: #f4f6f9;      /* page background */
+  --color-surface: #ffffff;     /* cards */
+  --color-subtle: #f8fafc;      /* table headers, quiet panels */
+  --color-ink: #0f1b2d;         /* main text */
+  --color-body: #334155;        /* paragraph text */
+  --color-muted: #64748b;       /* secondary text */
+  --color-line: #e2e8f0;        /* borders */
+  --color-line-strong: #cbd5e1;
+
+  --color-ok: #15803d;
+  --color-ok-soft: #e7f6ec;
+  --color-warn: #a16207;
+  --color-warn-soft: #fdf6e3;
+  --color-err: #b91c1c;
+  --color-err-soft: #fdecec;
+}

@@ -1,0 +1,16 @@
+/*
+ * fonts.css – typography.
+ *
+ * Lato is bundled with the site (@fontsource), not loaded from Google Fonts:
+ * the page makes no requests to other servers.
+ * --font-sans becomes Tailwind's default font (class font-sans, and the body).
+ */
+@import '@fontsource/lato/400.css';
+@import '@fontsource/lato/400-italic.css';
+@import '@fontsource/lato/700.css';
+@import '@fontsource/lato/900.css';
+
+@theme {
+  --font-sans: 'Lato', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
