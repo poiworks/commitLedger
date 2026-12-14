@@ -75,6 +75,8 @@ GitHub Pages at the bare domain `commitledger.dev`, with `www` redirecting to it
 
 Check from a terminal: `dig commitledger.dev +short` should list the four `185.199.*` addresses, and `dig www.commitledger.dev +short` should show `poiworks.github.io`. DNS changes can take up to a day, but usually take minutes.
 
+**Demo proofs.** The demo in `public/demo/` was built offline, against a stand-in timestamp calendar. To give it real proofs, run `python3 site/scripts/restamp-demo.py` once from the top of the repo, on a machine with internet access, then commit and push `site/public/demo/`. It sends only the two seal roots to the real OpenTimestamps calendars and replaces the two `.ots` files; the commit rows and roots don't change.
+
 If you ever host somewhere else, the build in `dist/` is plain static files with relative paths: any static host works, and so does opening `index.html` locally.
 
 ## How it's organised
