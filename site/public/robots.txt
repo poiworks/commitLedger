@@ -1,0 +1,3 @@
+# commitLedger: everything here is public, and nothing here collects data.
+User-agent: *
+Allow: /
