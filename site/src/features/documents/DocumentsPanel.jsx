@@ -94,8 +94,8 @@ function Step({ n, title, text, children }) {
 }
 
 export default function DocumentsPanel() {
-  const { record, verification } = useRecord();
-  const { details: saved, letter } = useSettings();
+  const { record, recordBytes, otsFiles, verification } = useRecord();
+  const { details: saved, letter, viewFile } = useSettings();
   const details = effectiveDetails(saved, record);
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -107,7 +107,7 @@ export default function DocumentsPanel() {
     setError(null);
     try {
       const { buildRecordPdf } = await import('./recordPdf.js');
-      const bytes = await buildRecordPdf({ record, verification, details, referee: letter.referee, charts: chartsOnPage(), siteUrl: SITE_URL });
+      const bytes = await buildRecordPdf({ record, recordBytes, otsFiles, verification, view: viewFile(), details, referee: letter.referee, charts: chartsOnPage(), siteUrl: SITE_URL });
       downloadBlob(bytes, `${base}-work-record.pdf`, 'application/pdf');
     } catch (e) {
       setError(`Couldn’t make the PDF: ${e.message}`);
@@ -121,7 +121,7 @@ export default function DocumentsPanel() {
     setError(null);
     try {
       const { buildLetterPdf } = await import('./letterPdf.js');
-      const bytes = await buildLetterPdf({ text: letter.text, referee: letter.referee, details, record, verification, siteUrl: SITE_URL });
+      const bytes = await buildLetterPdf({ text: letter.text, referee: letter.referee, details, record, recordBytes, otsFiles, verification, view: viewFile(), siteUrl: SITE_URL });
       downloadBlob(bytes, `${base}-recommendation-letter.pdf`, 'application/pdf');
     } catch (e) {
       setError(`Couldn’t make the PDF: ${e.message}`);
@@ -152,7 +152,7 @@ export default function DocumentsPanel() {
 
         <div className="grid gap-4 md:grid-cols-3">
           <Step n="1" title="Work record PDF"
-            text="Your details, the verification with every seal batch, the charts below as you’ve set them up, your notes, and a referee confirmation with a signature field.">
+            text="Your details, the verification with every seal batch, the charts below as you’ve set them up, your notes, and a referee confirmation with a signature field. The record and its proofs travel inside the PDF, so the PDF alone can be checked here.">
             <button type="button" className="btn-primary" disabled={Boolean(busy)} onClick={recordPdf}>
               <Icon name="download" className="size-4" /> {busy === 'record' ? 'Making the PDF…' : 'Download work record PDF'}
             </button>

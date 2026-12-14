@@ -2,8 +2,10 @@
  * App.jsx – the page.
  *
  *   no record yet → Landing (what this is, how it works, drop files or try the demo)
- *   record loaded → your details, verification, summary tiles, the documents
- *                   (PDFs + letter), charts (features/charts/registry.js)
+ *   record loaded → the verdict, your details, verification, summary tiles, the
+ *                   documents (PDFs + letter), charts (features/charts/registry.js)
+ *   record from a dropped PDF → the same, read-only: no documents panel, no
+ *                   editing, no settings (it's someone else's record)
  *
  * Layout pieces (Header, Footer) live here; everything else is a feature
  * under src/features/.
@@ -20,9 +22,12 @@ import Landing from './features/landing/Landing.jsx';
 import DocumentsPanel from './features/documents/DocumentsPanel.jsx';
 import VerifyPanel from './features/verify/VerifyPanel.jsx';
 import { useRecord } from './state/RecordContext.jsx';
+import { useSettings } from './state/SettingsContext.jsx';
+import Verdict from './features/verify/Verdict.jsx';
 
 function Header() {
   const { record, clear } = useRecord();
+  const { readOnly } = useSettings();
   return (
     <header className="sticky top-0 z-10 border-b border-line bg-surface/90 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-3">
@@ -39,8 +44,9 @@ function Header() {
         )}
         {record && (
           <div className="flex items-center gap-4">
+            {readOnly && <span className="hidden rounded-full bg-subtle px-3 py-1 text-xs font-bold text-muted sm:inline">Viewing a record · read-only</span>}
             <PalettePicker />
-            <SettingsMenu />
+            {!readOnly && <SettingsMenu />}
             <button type="button" className="btn-secondary px-3 py-1.5" onClick={clear}>
               <Icon name="file" className="size-4" /> Other files
             </button>
@@ -69,17 +75,19 @@ function Footer() {
 
 function Record() {
   const { problems } = useRecord();
+  const { readOnly } = useSettings();
   return (
     <main className="mx-auto grid max-w-6xl gap-6 px-6 py-8">
+      <Verdict />
       <ProfileHeader />
       {problems.length > 0 && (
         <div className="rounded-lg bg-warn-soft px-4 py-3 text-sm text-warn">{problems.map((x) => <p key={x}>{x}</p>)}</div>
       )}
       <VerifyPanel />
       <SummaryTiles />
-      <DocumentsPanel />
+      {!readOnly && <DocumentsPanel />}
       {CHARTS.map(({ id, Component }) => <Component key={id} />)}
-      <HiddenCharts />
+      {!readOnly && <HiddenCharts />}
     </main>
   );
 }

@@ -8,6 +8,12 @@
  * A batch is one repo's commits sealed in one run of the local tool. Commits
  * collected months later get their own batch with its own, later timestamp,
  * so older work keeps its older proof.
+ *
+ * When the record came out of a commitLedger PDF, PdfCheck adds what can be
+ * said about that PDF: the roots printed in it match the attached record (or
+ * not), and for each signature field: signed or not, by whom, when, and
+ * whether anything was appended after signing. The certificate itself is
+ * checked in Acrobat Reader – the panel says so rather than pretend.
  */
 import { useState } from 'react';
 import Icon from '../../core/Icon.jsx';
@@ -58,7 +64,8 @@ function stampBadge(ts) {
         text: 'Some batches have no proof here. Add the missing .ots files from seals/.' };
     case 'bitcoin':
       return { tone: 'ok', icon: 'clock', title: 'Timestamped in Bitcoin',
-        text: `Every batch is anchored in Bitcoin (block${ts.blocks.length === 1 ? '' : 's'} ${ts.blocks.map(num).join(', ')}).` };
+        text: `Every batch’s proof is anchored in Bitcoin block${ts.blocks.length === 1 ? '' : 's'} ${ts.blocks.map(num).join(', ')}. `
+          + 'To confirm that against the blockchain itself, drop a .ots file on opentimestamps.org.' };
     default:
       return { tone: 'info', icon: 'clock', title: ts.confirmed ? `Timestamped: ${ts.confirmed} of ${ts.total} in Bitcoin` : 'Timestamped (pending)',
         text: `Each batch was sent to OpenTimestamps calendars when it was sealed. ${when}` };
@@ -105,8 +112,60 @@ function BatchTable({ list }) {
   );
 }
 
+const sameRoots = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
+const when = (iso) => (iso ? new Date(iso).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
+
+function Line({ ok, warn, children }) {
+  const tone = ok ? 'text-ok' : warn ? 'text-warn' : 'text-err';
+  return <li className="flex gap-2"><span className={`font-bold ${tone}`}>{ok ? '✓' : warn ? '•' : '✗'}</span><span>{children}</span></li>;
+}
+
+/** What can be said about the PDF(s) the record came from. */
+function PdfCheck({ pdfs, batches }) {
+  if (!pdfs?.length) return null;
+  const roots = batches.map((b) => b.root);
+  return (
+    <div className="mt-5 grid gap-3">
+      {pdfs.map((p) => {
+        const proofs = p.attached.filter((n) => !/\.json$/i.test(n)).length;
+        const printedOk = p.roots.length > 0 && sameRoots(p.roots, roots);
+        return (
+          <div key={p.name} className="rounded-xl border border-line bg-subtle p-4 text-sm">
+            <p className="flex items-center gap-2 font-bold text-ink"><Icon name="file" className="size-4" /> Checked from {p.name}</p>
+            <ul className="mt-2 grid gap-1.5 text-body">
+              <Line ok>The record and {proofs} timestamp proof{proofs === 1 ? '' : 's'} are attached inside this PDF, and were checked above.</Line>
+              <Line ok={printedOk}>
+                {printedOk ? 'The seal roots printed in this PDF are the roots of its attached record.'
+                  : 'The seal roots printed in this PDF don’t match its attached record.'}
+              </Line>
+              {p.signatures.length === 0 && <Line warn>This PDF has no signature field.</Line>}
+              {p.signatures.map((sig) => (sig.signed ? (
+                <div key={sig.field} className="contents">
+                  <Line ok>Signed{sig.name ? ` by ${sig.name}` : ''}{sig.time ? ` on ${when(sig.time)}` : ''}{sig.reason ? ` (“${sig.reason}”)` : ''}.</Line>
+                  <Line ok={sig.coversWholeFile}>
+                    {sig.coversWholeFile ? 'Nothing was added to the file after it was signed, so the signature covers the attached record too.'
+                      : 'The file was changed after it was signed: the signature doesn’t cover all of it.'}
+                  </Line>
+                </div>
+              ) : (
+                <Line key={sig.field} warn>Not signed yet (signature field “{sig.field}”).</Line>
+              )))}
+            </ul>
+            {p.signatures.some((sig) => sig.signed) && (
+              <p className="mt-3 text-muted">
+                Who a signature belongs to, and whether its certificate can be trusted, is checked by opening the PDF in Adobe Acrobat
+                Reader (or your company’s signing tool). A browser can’t make that call, so this page doesn’t try.
+              </p>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function VerifyPanel() {
-  const { record, verification, names } = useRecord();
+  const { record, verification, names, pdfs } = useRecord();
   const [open, setOpen] = useState(false);
   if (!verification) return null;
   const { seal, timestamp, unmatched } = verification;
@@ -126,6 +185,7 @@ export default function VerifyPanel() {
         <Badge {...stampBadge(timestamp)} />
       </div>
       <BatchTable list={list} />
+      <PdfCheck pdfs={pdfs} batches={list} />
       {unmatched.length > 0 && (
         <p className="mt-3 text-sm text-warn">
           Not for this record: {unmatched.join(', ')}. These .ots files fit none of its seal batches.

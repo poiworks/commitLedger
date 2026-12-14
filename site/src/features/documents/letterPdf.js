@@ -2,7 +2,7 @@
  * letterPdf.js – the recommendation letter as a one- or two-page A4 PDF
  * (pdf-lib), with an empty signature field for the referee.
  *
- *   buildLetterPdf({ text, referee, details, record, verification, siteUrl, date }) → Uint8Array
+ *   buildLetterPdf({ text, referee, details, record, recordBytes, otsFiles, verification, siteUrl, date }) → Uint8Array
  *
  * Layout: the referee's name, title, company and email at the top (as on
  * letterhead), the date, the letter, "Sincerely," and the signature field
@@ -12,11 +12,16 @@
  *
  * If the text still has [placeholders], the pages carry a light "DRAFT"
  * mark, so an unfinished letter can't pass for a finished one.
+ *
+ * The letter carries the evidence it refers to (evidence.js): public.json and
+ * the .ots proofs are attached, so dropping the letter on the site checks the
+ * record, and the referee's signature covers them too.
  */
 import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 import { placeholders } from '../letter/prompt.js';
+import { attachEvidence } from './evidence.js';
 import { addSignatureField } from './signature.js';
-import { pdfSafe, shortRoot, wrapLines } from './pdfText.js';
+import { pdfSafe, wrapLines } from './pdfText.js';
 
 const A4 = [595.28, 841.89];
 const M = 64;                      // margin
@@ -31,16 +36,16 @@ const day = (d) => new Date(d).toLocaleDateString('en-GB', { day: 'numeric', mon
 export function recordReference({ record, details, verification, siteUrl }) {
   const s = record.summary || {};
   const batches = verification?.batches || [];
-  const roots = batches.map((b) => shortRoot(b.root)).join(', ');
+  const roots = batches.map((b) => b.root).join(', ');
   const first = s.firstCommit ? day(s.firstCommit) : '';
   const last = s.lastCommit ? day(s.lastCommit) : '';
   return `This letter refers to the work record "${record.project?.name || 'Work record'}"${details.name ? ` of ${details.name}` : ''}: `
     + `${Number(s.commits || 0).toLocaleString('en-GB')} commits from ${first} to ${last}, sealed in ${batches.length} batch${batches.length === 1 ? '' : 'es'} `
     + `(root${batches.length === 1 ? '' : 's'} ${roots}) and timestamped with OpenTimestamps. `
-    + `To check it, open ${siteUrl} and drop the record's export folder.`;
+    + `The record and its proofs are attached to this PDF: to check them, drop this file on ${siteUrl}.`;
 }
 
-export async function buildLetterPdf({ text, referee, details, record, verification, siteUrl, date = new Date() }) {
+export async function buildLetterPdf({ text, referee, details, record, recordBytes, otsFiles, verification, view, siteUrl, date = new Date() }) {
   const pdf = await PDFDocument.create();
   const regular = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
@@ -113,5 +118,6 @@ export async function buildLetterPdf({ text, referee, details, record, verificat
     }
     if (pages.length > 1) p.drawText(`${i + 1} / ${pages.length}`, { x: A4[0] - M - 20, y: M - 18, size: 7.5, font: regular, color: MUTED });
   });
+  await attachEvidence(pdf, { recordBytes, record, otsFiles, verification, view, date });
   return pdf.save();
 }

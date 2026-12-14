@@ -17,6 +17,14 @@
  *
  * The settings file holds no commit data – only your choices and details.
  *
+ *   s.readOnly             true when viewing a dropped PDF (see below)
+ *   s.viewFile()           details, chart settings and palette, to attach to a PDF
+ *
+ * Viewing a PDF: a PDF made here carries the candidate's view settings
+ * (commitledger-view.json). When a reader drops it, main.jsx passes them in
+ * as `view`: the page shows them, in memory only, nothing is saved in this
+ * browser, and the editing controls are hidden (readOnly).
+ *
  * Per project: each export is for one client, so details (employer, role…)
  * and chart titles are kept per project (keyed by its public name) and never
  * carried from one client's record to another's. main.jsx remounts this
@@ -58,11 +66,28 @@ function cleanLetter(raw) {
 /** The storage scope of a loaded record: its project's public name. */
 export const settingsScope = (record) => (record ? `project:${record.project?.name || 'unnamed'}` : 'none');
 
-export function SettingsProvider({ scope = 'none', children }) {
-  const [paletteId, setPaletteId] = usePersistentState('palette', DEFAULT_PALETTE);
-  const [charts, setCharts] = usePersistentState(`${scope}:charts`, {});
-  const [details, setDetailsState] = usePersistentState(`${scope}:details`, {});
-  const [letter, setLetterState] = usePersistentState(`${scope}:letter`, EMPTY_LETTER);
+/** Only the known parts of a view file, from a PDF someone else made. */
+function cleanView(v) {
+  const details = {};
+  for (const k of DETAIL_FIELDS) if (typeof v?.details?.[k] === 'string') details[k] = v.details[k];
+  const charts = {};
+  for (const [id, c] of Object.entries(v?.charts && typeof v.charts === 'object' ? v.charts : {})) {
+    if (!c || typeof c !== 'object') continue;
+    charts[id] = {};
+    for (const k of ['title', 'description', 'palette', 'mode']) if (typeof c[k] === 'string') charts[id][k] = c[k];
+    if (c.hidden === true) charts[id].hidden = true;
+  }
+  const palette = PALETTES.some((p) => p.id === v?.palette) ? v.palette : DEFAULT_PALETTE;
+  return { details, charts, palette };
+}
+
+export function SettingsProvider({ scope = 'none', view, children }) {
+  const readOnly = view !== undefined;
+  const fixed = readOnly ? cleanView(view) : null;
+  const [paletteId, setPaletteId] = usePersistentState(readOnly ? null : 'palette', readOnly ? fixed.palette : DEFAULT_PALETTE);
+  const [charts, setCharts] = usePersistentState(readOnly ? null : `${scope}:charts`, readOnly ? fixed.charts : {});
+  const [details, setDetailsState] = usePersistentState(readOnly ? null : `${scope}:details`, readOnly ? fixed.details : {});
+  const [letter, setLetterState] = usePersistentState(readOnly ? null : `${scope}:letter`, EMPTY_LETTER);
 
   const chart = useCallback((id) => charts[id] || {}, [charts]);
   const setChart = useCallback((id, patch) => setCharts((c) => ({ ...c, [id]: { ...c[id], ...patch } })), [setCharts]);
@@ -94,6 +119,9 @@ export function SettingsProvider({ scope = 'none', children }) {
     return { ok: true, message: other ? 'Settings loaded. They were saved for a different public.json; check your details still fit.' : 'Settings loaded.' };
   }, [setPaletteId, setDetailsState, setCharts, setLetterState]);
 
+  /** What a reader needs to see the page as you set it up (no letter, no referee). */
+  const viewFile = useCallback(() => ({ schema: SETTINGS_SCHEMA, palette: paletteId, details, charts }), [paletteId, details, charts]);
+
   const reset = useCallback(() => {
     setPaletteId(DEFAULT_PALETTE);
     setCharts({});
@@ -103,8 +131,8 @@ export function SettingsProvider({ scope = 'none', children }) {
 
   const value = useMemo(() => ({
     palette: paletteById(paletteId), paletteId, setPaletteId, paletteFor,
-    chart, setChart, details, setDetails, letter, setLetter, toFile, fromFile, reset,
-  }), [paletteId, setPaletteId, paletteFor, chart, setChart, details, setDetails, letter, setLetter, toFile, fromFile, reset]);
+    chart, setChart, details, setDetails, letter, setLetter, toFile, fromFile, reset, readOnly, viewFile,
+  }), [paletteId, setPaletteId, paletteFor, chart, setChart, details, setDetails, letter, setLetter, toFile, fromFile, reset, readOnly, viewFile]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

@@ -110,7 +110,7 @@ function HowItWorks() {
 const PROOF = [
   { icon: 'file', title: 'A work record PDF', text: 'Your details, the verification of every seal batch, your charts and your notes for the project, with a signature field for your referee.' },
   { icon: 'sparkle', title: 'A recommendation letter, drafted on your computer', text: 'Optional. Chrome’s built-in AI writes a first draft from the project’s facts, with blanks for what only your referee can say. Nothing is sent to a server. You edit it; they sign it.' },
-  { icon: 'sign', title: 'Signed by someone who was there', text: 'Your manager signs both PDFs in Adobe Acrobat Reader or their company’s signing tool. Signing locks the files, and each points back to the sealed record anyone can check here.' },
+  { icon: 'sign', title: 'Signed by someone who was there', text: 'Your manager signs both PDFs in Adobe Acrobat Reader or their company’s signing tool. Each PDF carries the sealed record inside it, so the signature covers the evidence too, and anyone can check it by dropping the PDF here.' },
 ];
 
 function ProofOfWork() {
@@ -170,7 +170,7 @@ function Badges() {
       <p className="eyebrow">For employers and recruiters</p>
       <h2 className="mt-2 text-3xl font-black tracking-tight text-ink">What the badges mean</h2>
       <p className="mt-3 max-w-2xl text-body">
-        Got a commitLedger record from a candidate? Drop their export folder above and the page checks it for you. Here’s exactly what each badge does, and doesn’t, prove.
+        Got a commitLedger record from a candidate? Drop their PDF or export folder above and the page checks it for you. Here’s exactly what each badge does, and doesn’t, prove.
       </p>
       <div className="mt-8 grid gap-4 md:grid-cols-3">
         {BADGES.map((b) => (
