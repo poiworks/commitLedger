@@ -1,11 +1,14 @@
 /**
- * about.js – "About you": name, headline, about text, highlights, and the
- * include-commit-hashes switch. Drawn once; typing only saves.
+ * profile.js – "About you": name, headline, about text, highlights, and the
+ * include-commit-hashes switch. Per project (ps().profile, ps().highlights…):
+ * each project's export can introduce you differently. render() refills the
+ * boxes when another project is selected; typing only saves.
  */
 import { $, el } from '../../core/web/dom.js';
-import { changed, st } from '../../core/web/review-store.js';
+import { changed, ps, st } from '../../core/web/review-store.js';
 
 const PROFILE_FIELDS = [['pName', 'name'], ['pHeadline', 'headline'], ['pAbout', 'about']];
+let shownScope = null;
 
 function highlightCard(h, index) {
   const bind = (input, key) => {
@@ -13,7 +16,7 @@ function highlightCard(h, index) {
     input.addEventListener('input', () => { h[key] = input.value; changed({ rerender: false }); });
     return input;
   };
-  const remove = () => { st.R.highlights.splice(index, 1); changed(); renderHighlights(); };
+  const remove = () => { ps().highlights.splice(index, 1); changed(); renderHighlights(); };
   return el('div', { class: 'hl' },
     el('div', { class: 'row' },
       el('label', { class: 'field' }, el('span', { text: 'Title' }), bind(el('input', { type: 'text', placeholder: 'Rebuilt checkout flow' }), 'title')),
@@ -24,20 +27,27 @@ function highlightCard(h, index) {
 }
 
 function renderHighlights() {
-  $('highlights').replaceChildren(...st.R.highlights.map(highlightCard));
+  $('highlights').replaceChildren(...ps().highlights.map(highlightCard));
+}
+
+/** Fill the boxes from the selected project – only when it changed, so typing isn't interrupted. */
+export function render() {
+  if (shownScope === st.scope) return;
+  shownScope = st.scope;
+  for (const [id, key] of PROFILE_FIELDS) $(id).value = ps().profile[key] || '';
+  $('includeHashes').checked = ps().includeHashes;
+  renderHighlights();
 }
 
 export function init() {
   for (const [id, key] of PROFILE_FIELDS) {
-    $(id).value = st.R.profile[key];
-    $(id).addEventListener('input', (e) => { st.R.profile[key] = e.target.value; changed({ rerender: false }); });
+    $(id).addEventListener('input', (e) => { ps().profile[key] = e.target.value; changed({ rerender: false }); });
   }
-  $('includeHashes').checked = st.R.includeHashes;
-  $('includeHashes').addEventListener('change', (e) => { st.R.includeHashes = e.target.checked; changed({ rerender: false }); });
+  $('includeHashes').addEventListener('change', (e) => { ps().includeHashes = e.target.checked; changed({ rerender: false }); });
   $('addHighlight').addEventListener('click', () => {
-    st.R.highlights.push({ title: '', from: '', to: '', description: '' });
+    ps().highlights.push({ title: '', from: '', to: '', description: '' });
     changed({ rerender: false });
     renderHighlights();
   });
-  renderHighlights();
+  render();
 }

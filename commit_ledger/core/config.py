@@ -26,6 +26,9 @@ import json
 import os
 import re
 import stat
+from datetime import datetime, timezone
+
+from commit_ledger.core.util import parse_date
 
 from commit_ledger.features.sources.providers import PROVIDERS, provider_class
 
@@ -136,6 +139,17 @@ def _check_regex(name, pattern):
 
 # ─── one source ───────────────────────────────────────────────────────────
 
+def _date(label, value):
+    """'YYYY-MM-DD' (from the web form's date picker) → the same string, or None if empty."""
+    value = str(value or "").strip()
+    if not value:
+        return None
+    try:
+        return datetime.strptime(value, "%Y-%m-%d").date().isoformat()
+    except ValueError:
+        raise ConfigError("%s must be a date like 2022-03-01 (got %r)" % (label, value))
+
+
 class Source:
     """One code host to collect from: provider + its settings + its token."""
 
@@ -151,6 +165,24 @@ class Source:
             "requests per hour for %s" % self.label, data.get("requests_per_hour") or cls.default_requests_per_hour)
         self.ticket_pattern = (data.get("ticket_pattern") or "").strip() or default_ticket_pattern
         _check_regex("Ticket pattern for %s" % self.label, self.ticket_pattern)
+        # When you worked there: only commits in this window are listed, stored
+        # and fetched. "since" is required (see missing()); "until" defaults to today.
+        self.since = _date("Worked from (%s)" % self.label, data.get("since"))
+        self.until = _date("Worked until (%s)" % self.label, data.get("until"))
+        if self.since and self.until and self.until < self.since:
+            raise ConfigError("%s: 'Worked until' (%s) is before 'Worked from' (%s)" % (self.label, self.until, self.since))
+
+    def day_of(self, iso):
+        """A commit's date as a UTC day, 'YYYY-MM-DD'."""
+        return parse_date(iso).astimezone(timezone.utc).date().isoformat()
+
+    def in_window(self, iso):
+        """Was this commit made between 'Worked from' and 'Worked until' (inclusive)?"""
+        day = self.day_of(iso)
+        return (not self.since or day >= self.since) and (not self.until or day <= self.until)
+
+    def before_window(self, iso):
+        return bool(self.since) and self.day_of(iso) < self.since
 
     def get(self, key):
         """A provider field's value, falling back to the field's default."""
@@ -165,6 +197,8 @@ class Source:
         out = list(provider_class(self.provider).missing(self))
         if not self.repos and "Repos" not in out:
             out.append("Repos")
+        if not self.since:
+            out.append("Worked from")
         return out
 
     def public(self):
@@ -263,7 +297,7 @@ class Config:
                 for f in cls.fields:
                     v = s.get(f["key"])
                     keep[f["key"]] = _list(v) if f.get("type") == "list" else str(v or "").strip()
-                for opt in ("ticket_pattern", "requests_per_hour"):
+                for opt in ("ticket_pattern", "requests_per_hour", "since", "until"):
                     if str(s.get(opt) or "").strip():
                         keep[opt] = str(s[opt]).strip()
                 # A brand-new source has no id yet; the page sends its token

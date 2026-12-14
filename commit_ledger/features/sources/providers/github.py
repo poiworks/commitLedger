@@ -23,6 +23,7 @@ rate_limit_wait() below.
 """
 
 import time
+from datetime import date, timedelta
 from urllib.parse import quote, urlencode
 
 from .base import Provider, add_file, new_stats, next_from_link_header
@@ -82,15 +83,23 @@ class GitHubProvider(Provider):
                 "name": me.get("name") or me.get("login"),
                 "login": me.get("login")}
 
-    def listing_passes(self, repo_path, identity, emails):
+    def listing_passes(self, repo_path, identity, emails, newer_than=None):
         owner, repo = repo_path.split("/", 1)
         base = "%s/repos/%s/%s/commits" % (self._api(), _q(owner), _q(repo))
         authors = []
         if identity.get("login"):
             authors.append(identity["login"])
         authors += [e for e in emails if e]
+        # Only your working window: GitHub filters by date itself (a day's margin
+        # each side for time zones; collect.py keeps exactly the window).
+        window = {}
+        since = max(d for d in (self.source.since, newer_than, "") if d is not None)   # the later one
+        if since:
+            window["since"] = (date.fromisoformat(since) - timedelta(days=1)).isoformat() + "T00:00:00Z"
+        if self.source.until:
+            window["until"] = (date.fromisoformat(self.source.until) + timedelta(days=1)).isoformat() + "T23:59:59Z"
         # pass id = what we filtered on; each is listed and resumed separately.
-        return [("author:%s" % a, "%s?%s" % (base, urlencode({"author": a, "per_page": 100})))
+        return [("author:%s" % a, "%s?%s" % (base, urlencode(dict({"author": a, "per_page": 100}, **window))))
                 for a in dict.fromkeys(authors)]
 
     def commits_page(self, url):

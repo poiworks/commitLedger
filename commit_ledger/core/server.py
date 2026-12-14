@@ -26,11 +26,11 @@ API
   POST /api/analyze         (re)build review/analysis.json
   GET  /api/analysis        the analysis (local only: contains message excerpts)
   GET  /api/review          saved review choices
-  GET  /api/period?key=2023-Q1  every commit of one period, for the timeline drawer (local only)
+  GET  /api/period?key=2023-Q1[&project=<id>]  every commit of one period (of one project), for the drawer (local only)
   PUT  /api/review          save review choices
-  GET  /api/export          is there an export/public.json already? (when, size)
-  POST /api/preview         build public.json in memory + leak check (+ how it compares to the existing file)
-  POST /api/publish         same, and write export/public.json (+ root.ots)
+  GET  /api/export?project=<id>   is there an export/<project>/public.json already? (when, size)
+  POST /api/preview         {review, project}: build that project's public.json in memory + leak check
+  POST /api/publish         same, and write export/<project>/public.json + seals/*.ots
 """
 
 import json
@@ -48,7 +48,8 @@ from commit_ledger.core.config import ConfigError
 from commit_ledger.core.db import Database, OldDatabaseError
 from commit_ledger.core.jobs import JOBS, JobRunner
 from commit_ledger.features.sources.providers import schemas as provider_schemas
-from commit_ledger.features.publish.publish import build_public, export_info, load_analysis, load_review, publish, save_review
+from commit_ledger.features.publish.publish import (build_public, export_dir_for, export_info, export_statuses, load_analysis, load_review,
+                                                    publish, save_review)
 from commit_ledger.features.timeline.timeline import period_commits
 from commit_ledger.core.status import summary
 from commit_ledger.core.util import request_stop
@@ -72,6 +73,19 @@ class Handler(BaseHTTPRequestHandler):
     # Quiet the default per-request console logging.
     def log_message(self, fmt, *args):
         pass
+
+    def handle(self):
+        """
+        The browser may drop a request before the answer is written: you
+        refreshed, switched pages, or a status poll was cancelled while a slow
+        step (like the analysis) held the server. Writing then fails with
+        BrokenPipeError / ConnectionResetError. Nobody is waiting for that
+        answer, so it's ignored instead of printing a traceback.
+        """
+        try:
+            super().handle()
+        except ConnectionError:
+            pass
 
     # ── response helpers ────────────────────────────────────────────────
 
@@ -150,11 +164,19 @@ class Handler(BaseHTTPRequestHandler):
             if url.path == "/api/review":
                 return self._send(200, load_review(self.cfg))
             if url.path == "/api/export":
-                return self._send(200, export_info(self.cfg))
+                project = (parse_qs(url.query).get("project") or [""])[0]
+                folder = export_dir_for(self.cfg, load_analysis(self.cfg), load_review(self.cfg), project)
+                return self._send(200, export_info(self.cfg, folder))
+            if url.path == "/api/exports":          # the project tabs' status
+                return self._with_db(lambda db: self._send(200, export_statuses(db, self.cfg)))
             if url.path == "/api/period":
-                key = (parse_qs(url.query).get("key") or [""])[0]
-                return self._with_db(lambda db: self._send(200, period_commits(db, self.cfg, key)))
+                query = parse_qs(url.query)
+                key = (query.get("key") or [""])[0]
+                repos = self._project_repos((query.get("project") or [""])[0])
+                return self._with_db(lambda db: self._send(200, period_commits(db, self.cfg, key, repos)))
             self._send(404, {"error": "Not found"})
+        except ConnectionError:
+            pass                      # the browser went away; see handle()
         except (ValueError, OSError, ConfigError, OldDatabaseError) as e:
             self._send(400, {"error": str(e)})
 
@@ -186,13 +208,24 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/preview":
                 return self._with_db(lambda db: self._preview(db, body))
             if path == "/api/publish":
-                save_review(self.cfg, body)
-                return self._with_db(lambda db: self._send(200, publish(db, self.cfg, body)))
+                save_review(self.cfg, body.get("review") or {})
+                return self._with_db(lambda db: self._send(200, publish(db, self.cfg, body.get("review") or {}, body.get("project") or "")))
             self._send(404, {"error": "Not found"})
+        except ConnectionError:
+            pass                      # the browser went away; see handle()
         except (ValueError, ConfigError, OSError, OldDatabaseError) as e:
             self._send(400, {"error": str(e)})
 
     # ── handlers ────────────────────────────────────────────────────────
+
+    def _project_repos(self, project_id):
+        """The repos of a project in the current analysis, or None for "all work"."""
+        if not project_id:
+            return None
+        for p in load_analysis(self.cfg).get("projects") or []:
+            if p["id"] == project_id:
+                return set(p["repos"])
+        raise ValueError("Unknown project: %r" % project_id)
 
     def _with_db(self, fn):
         db = Database(self.cfg.db_path)
@@ -225,9 +258,14 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, {"ok": True, "missing": self.cfg.missing_for_api(),
                          "sources": [src.public() for src in self.cfg.sources]})
 
-    def _preview(self, db, review):
-        output, findings = build_public(db, self.cfg, load_analysis(self.cfg), review)
-        self._send(200, {"output": output, "findings": findings, "existing": export_info(self.cfg, output)})
+    def _preview(self, db, body):
+        """body: {"review": the page's current choices, "project": project id}."""
+        review, project = body.get("review") or {}, body.get("project") or ""
+        analysis = load_analysis(self.cfg)
+        output, findings = build_public(db, self.cfg, analysis, review, project)
+        folder = export_dir_for(self.cfg, analysis, review, project)
+        self._send(200, {"output": output, "findings": findings, "existing": export_info(self.cfg, folder, output),
+                         "folder": folder})
 
     def _stream_logs(self, since):
         """Server-Sent Events: push new log lines as they happen."""

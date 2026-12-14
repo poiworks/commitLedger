@@ -1,12 +1,18 @@
 /**
- * publish.js – "Check & publish" (step 7).
+ * publish.js – "Review & export" (step 7), the last section of the page.
  *
- *   on load         → GET /api/export: is there an export/public.json already?
- *   Check & preview → POST /api/preview: the server builds public.json in
- *                     memory, runs its leak check and compares it with the
- *                     existing file; nothing is written.
- *   Write           → POST /api/publish: the same, and writes
- *                     export/public.json (+ root.ots) if there are no errors.
+ * Per project: everything here is for the project selected at the top of the
+ * page, and writes export/<project>/public.json + seals/*.ots.
+ *
+ *   on load / project change → GET /api/export?project=<id>: is there one already?
+ *   the check        → POST /api/preview: the server builds public.json in
+ *                      memory, runs its leak check and compares it with the
+ *                      existing file; nothing is written. It runs by itself
+ *                      when this section is on screen (and unfolded) and
+ *                      something changed since the last check. "Check again"
+ *                      forces it.
+ *   Export           → POST /api/publish: the same, and writes
+ *                      export/<project>/public.json + seals/*.ots if there are no errors.
  *
  * Errors (they block writing) are listed one by one. Warnings are grouped by
  * term and folded away, so thirty "you used a word you hid in a note"
@@ -16,6 +22,17 @@ import { $, el, put } from '../../core/web/dom.js';
 import { getJSON, send } from '../../core/web/api.js';
 import { day, num, when } from '../../core/web/format.js';
 import { st } from '../../core/web/review-store.js';
+import { projectList, refreshStatuses } from '../projects/projects.js';
+import { isOpen, onOpen } from '../sections/sections.js';
+
+let dirty = true;          // something changed since the last check
+let checking = false;
+let onScreen = false;      // the section is in view (IntersectionObserver)
+let autoTimer = null;
+
+let shownScope = null;     // the project the file box describes
+/** 'export/payments-api/public.json' – the path from the project folder on, for messages. */
+const shortPath = (p) => (p ? p.slice(p.lastIndexOf('/export/') + 1) : 'export/<project>/public.json');
 
 const MAX_ERRORS = 100;
 const HIDDEN_TERM = new Set(['word you hid', 'phrase you hid']);
@@ -32,16 +49,20 @@ function renderFile() {
   box.hidden = false;
   box.className = 'pub-file' + (existing.exists ? ' exists' : '');
   if (!existing.exists) {
-    put(box, el('span', { class: 'path', text: 'export/public.json' }), ' doesn’t exist yet.',
+    put(box, el('span', { class: 'path', text: shortPath(existing.path) }), ' doesn’t exist yet.',
       el('span', { class: 'sub', text: 'Writing creates it.' }));
   } else {
     const verdict = existing.unchanged === true ? 'Writing now would produce the same content.'
       : existing.unchanged === false ? 'Writing will replace it with what you see below.'
         : 'Writing will replace it.';
-    put(box, el('span', { class: 'path', text: 'export/public.json' }), ' already exists',
+    put(box, el('span', { class: 'path', text: shortPath(existing.path) }), ' already exists',
       el('span', { class: 'sub', text: `Written ${when(existing.modified)} · ${size(existing.bytes)} · ${num(existing.commits)} commits. ${verdict}` }));
   }
-  $('publishBtn').textContent = existing.exists ? 'Replace export/public.json' : 'Write export/public.json';
+}
+
+/** "Export “Payments API”" / "Replace the export of “Payments API”" */
+function buttonText(name) {
+  return existing && existing.exists ? `Replace the export of “${name}”` : `Export “${name}”`;
 }
 
 // ─── Findings ───────────────────────────────────────────────────────────
@@ -89,8 +110,8 @@ function showFindings(findings, output) {
 
   put($('findings'),
     errors.length
-      ? el('div', { class: 'finding error', text: `${errors.length} problem${errors.length === 1 ? '' : 's'} must be fixed before writing:` })
-      : el('div', { class: 'finding ok', text: 'No blocking problems. Ready to write.' }),
+      ? el('div', { class: 'finding error', text: `${errors.length} problem${errors.length === 1 ? '' : 's'} must be fixed before exporting:` })
+      : el('div', { class: 'finding ok', text: 'No blocking problems. Ready to export.' }),
     errors.slice(0, MAX_ERRORS).map(findingRow),
     errors.length > MAX_ERRORS && el('div', { class: 'muted', text: `…and ${errors.length - MAX_ERRORS} more` }),
     otherWarnings.map(findingRow),
@@ -99,7 +120,7 @@ function showFindings(findings, output) {
   if (output) {
     const s = output.summary;
     $('previewSummary').replaceChildren(el('p', { class: 'muted', text:
-      `Will publish: ${num(output.commits.length)} commits, ${output.words.length} words, ${output.phrases.length} phrases, ` +
+      `Will publish “${output.project.name}”: ${num(output.commits.length)} commits in ${output.seal.batches.length} seal batch(es), ${output.cloud.length} cloud items, ` +
       `${output.timeline.length} periods (${output.timeline.filter((p) => p.note).length} with a note), ${output.highlights.length} highlights · ${day(s.firstCommit)} → ${day(s.lastCommit)}` }));
     $('jsonOut').textContent = JSON.stringify(output, null, 2);
     $('jsonDetails').hidden = false;
@@ -109,22 +130,53 @@ function showFindings(findings, output) {
 
 // ─── Actions ────────────────────────────────────────────────────────────
 
+/** Run the check now if it's out of date and you can see this section. */
+function maybeCheck(delay = 600) {
+  clearTimeout(autoTimer);
+  autoTimer = setTimeout(() => {
+    if (dirty && !checking && onScreen && isOpen('publish')) check();
+  }, delay);
+}
+
+/** Something changed (store hook): the last check no longer counts. */
+export function markDirty() {
+  dirty = true;
+  $('publishBtn').disabled = true;
+  $('publishHelp').textContent = 'Something changed. Checking again…';
+  maybeCheck(1200);
+}
+
 async function check() {
+  const p = projectList().find((x) => x.id === st.scope);
+  if (p && p.hidden) {                 // nothing to check: it's never exported
+    dirty = false;
+    put($('findings'), el('div', { class: 'finding', text: 'This project is left out of the export (see Project details). Its commits stay in the seal, but no file is written for it.' }));
+    $('publishBtn').disabled = true;
+    $('publishHelp').textContent = '';
+    return;
+  }
+  checking = true;
+  dirty = false;
   $('publishState').textContent = 'Checking…';
   $('publishResult').replaceChildren();
   try {
-    const data = await send('/api/preview', st.R);
+    const data = await send('/api/preview', { review: st.R, project: st.scope });
     const ok = showFindings(data.findings, data.output);
     existing = data.existing || existing;
     renderFile();
-    $('publishBtn').disabled = !ok;
+    if (data.output) $('publishBtn').textContent = buttonText(data.output.project.name);
+    $('publishBtn').disabled = !ok || dirty;
     $('publishState').textContent = ok ? '' : 'Fix the blocked items, then check again.';
-    const ots = data.output && data.output.seal.timestamp
-      ? ', and copies the timestamp proof next to it as root.ots.' : '. No timestamp yet (step 5), so no root.ots.';
+    const stamped = data.output ? data.output.seal.batches.filter((b) => b.timestamp).length : 0;
+    const ots = stamped ? `, with ${stamped} timestamp proof${stamped === 1 ? '' : 's'} in seals/.` : '. No timestamps yet (step 5).';
     $('publishHelp').textContent = !ok ? 'Fix the blocked items above first.'
       : (existing && existing.exists ? 'Replaces the existing file' : 'Creates the file') + ots;
   } catch (e) {
     $('publishState').textContent = e.message;
+    dirty = true;
+  } finally {
+    checking = false;
+    if (dirty) maybeCheck();
   }
 }
 
@@ -132,7 +184,7 @@ async function write() {
   $('publishState').textContent = 'Writing…';
   const before = existing && existing.exists ? existing.modified : null;
   try {
-    const data = await send('/api/publish', st.R);
+    const data = await send('/api/publish', { review: st.R, project: st.scope });
     showFindings(data.findings);
     $('publishState').textContent = '';
     if (!data.written) {
@@ -141,20 +193,43 @@ async function write() {
     }
     existing = data.existing;
     renderFile();
-    $('publishBtn').disabled = true;     // written: check again before the next write
-    $('publishHelp').textContent = 'Done. Change something and check again to write a new version.';
+    refreshStatuses(0);                  // the tab turns "up to date"
+    $('publishBtn').disabled = true;     // written: change something to export a new version
+    $('publishHelp').textContent = 'Exported. Change something in this project to export a new version.';
     $('publishResult').replaceChildren(el('div', { class: 'pub-done' },
-      data.replaced ? `✓ Replaced ${data.path}` : `✓ Written ${data.path}`,
+      data.replaced ? `✓ Replaced ${shortPath(data.path)}` : `✓ Written ${shortPath(data.path)}`,
       el('span', { class: 'sub', text:
         (before ? `The previous file (from ${when(before)}) was overwritten. ` : '') +
-        (data.ots ? 'root.ots is next to it. Upload both files to the site.' : 'There is no timestamp yet (step 5), so there is no root.ots. Upload public.json to the site.') })));
+        (data.otsFiles ? `Its seals/ folder has ${data.otsFiles} timestamp proof${data.otsFiles === 1 ? '' : 's'}. Upload public.json and the .ots files to the site.`
+          : 'No timestamps yet (step 5). Upload public.json to the site.') })));
   } catch (e) {
     $('publishState').textContent = e.message;
   }
 }
 
+/** Another project selected: forget the last check and ask about its own export folder. */
+export function render() {
+  if (shownScope === st.scope) return;
+  shownScope = st.scope;
+  $('findings').replaceChildren();
+  $('previewSummary').replaceChildren();
+  $('publishResult').replaceChildren();
+  $('jsonDetails').hidden = true;
+  $('publishBtn').disabled = true;
+  $('publishBtn').textContent = 'Export';
+  $('publishHelp').textContent = 'The check runs when you get here.';
+  dirty = true;
+  getJSON(`/api/export?project=${encodeURIComponent(st.scope)}`).then((info) => { existing = info; renderFile(); }).catch(() => {});
+  maybeCheck(300);
+}
+
 export function init() {
-  $('checkBtn').addEventListener('click', check);
+  $('checkBtn').addEventListener('click', () => { if (!checking) check(); });
   $('publishBtn').addEventListener('click', write);
-  getJSON('/api/export').then((info) => { existing = info; renderFile(); }).catch(() => {});
+  new IntersectionObserver((entries) => {
+    onScreen = entries.some((e) => e.isIntersecting);
+    if (onScreen) maybeCheck(200);
+  }).observe($('publish'));
+  onOpen((id) => { if (id === 'publish') maybeCheck(200); });
+  render();
 }

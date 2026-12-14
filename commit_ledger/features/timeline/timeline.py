@@ -149,12 +149,13 @@ class PeriodCollector:
         return out
 
 
-def period_commits(db, cfg, key):
+def period_commits(db, cfg, key, repos=None):
     """
     Every non-merge commit of one period, for the review page's drawer:
         {"period", "label", "commits": [{date, repo, hash, message, tickets,
           linesAdded, linesRemoved, files: [{path, added, removed}]}]}
-    LOCAL ONLY – full messages and paths.
+    LOCAL ONLY – full messages and paths. `repos` (a set of full repo names)
+    limits it to one project's repos.
     """
     if not re.fullmatch(r"\d{4}-(Q[1-4]|H[12])", key or ""):
         raise ValueError("Bad period: %r" % key)
@@ -169,6 +170,8 @@ def period_commits(db, cfg, key):
 
     out = []
     for c in db.commits_between(start, end):
+        if repos is not None and c["repo"] not in repos:
+            continue
         ticket_re = source_res.get(c.get("source_id"), default_re)
         message = c["message"] or ""
         out.append({

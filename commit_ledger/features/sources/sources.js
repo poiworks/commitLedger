@@ -36,6 +36,16 @@ function labelText(text, help) {
   return el('span', {}, text, help && [' ( ', el('small', { text: help }), ' )'])
 }
 
+/** "Worked from" (required) and "Worked until" (optional): only commits in this window are fetched. */
+function windowInputs(src) {
+  return [
+    el('label', { class: 'f' }, labelText('Worked from', 'required · your first day; older history is never fetched'),
+      bind(el('input', { type: 'date', required: true }), src, 'since')),
+    el('label', { class: 'f' }, labelText('Worked until', 'optional · empty = still there'),
+      bind(el('input', { type: 'date' }), src, 'until')),
+  ];
+}
+
 function fieldInput(src, f) {
   return el('label', { class: 'f' }, labelText(f.label, f.help),
     bind(el('input', { type: 'text', placeholder: f.default || '' }), src, f.key, f.type === 'list'));
@@ -72,6 +82,7 @@ function sourceCard(src, index) {
       el('button', { text: 'Remove', onclick: remove })),
     el('div', { class: 'grid' },
       basic.map((f) => fieldInput(src, f)),
+      windowInputs(src),
       el('label', { class: 'f' }, labelText('API token', schema.tokenHelp), tokenInput(src))),
     el('details', { class: 'adv' }, el('summary', { text: 'Advanced' }),
       el('div', { class: 'grid', style: 'margin-top:10px' },
@@ -107,7 +118,8 @@ function formBody() {
   const sources = draft.map((src) => {
     const out = {
       id: src.id || '', tempId: src.tempId || '', provider: src.provider, label: src.label || '',
-      ticket_pattern: src.ticket_pattern || '', requests_per_hour: src.requests_per_hour || ''
+      ticket_pattern: src.ticket_pattern || '', requests_per_hour: src.requests_per_hour || '',
+      since: src.since || '', until: src.until || ''
     };
     for (const f of schemaOf(src.provider).fields) out[f.key] = src[f.key] ?? '';
     return out;

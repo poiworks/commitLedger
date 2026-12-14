@@ -117,12 +117,16 @@ class Provider:
     def current_user(self):
         raise NotImplementedError
 
-    def listing_passes(self, repo_path, identity, emails):
+    def listing_passes(self, repo_path, identity, emails, newer_than=None):
         """
         Where listing starts for one repo. Most platforms need ONE pass over
         every commit; platforms with an author filter can return one pass per
         identity (your login, each of your emails) and skip everyone else's
         commits. Duplicates across passes are ignored by the database.
+
+        newer_than ('YYYY-MM-DD', optional): a top-up of a repo listed before.
+        Platforms that filter by date can ask only for commits from that day
+        on; the others list newest first and collect.py stops by itself.
         """
         raise NotImplementedError
 

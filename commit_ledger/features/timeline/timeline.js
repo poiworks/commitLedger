@@ -1,7 +1,7 @@
 /**
  * features/timeline/timeline.js – the "Timeline" section of the review page.
  *
- * Your work by quarter or half-year (st.R.periodSize). Each period has a note
+ * Your work by quarter or half-year (ps().periodSize). Each period has a note
  * box: what you write there is published together with the period's totals.
  * Everything under "Jog my memory" (ticket ids, messages, keywords) stays on
  * this page – it's only there to help you write the note.
@@ -12,7 +12,10 @@
  * the chart bar's colour and the nav count directly.
  *
  * The periods themselves are built by timeline.py during analysis
- * (st.A.periods.quarter / .half). Two helpers live next to this file:
+ * (st.A.periods.quarter / .half). The project selected at the top of the page
+ * (store.view()) scopes it: periods, notes, tickets and the drawer's commits
+ * all come from that project, and so do its settings: notes, grouping and
+ * the ticket-count switch (ps()). Two helpers live next to this file:
  *   drawer.js  the right-hand panel with a period's commits in full
  *              (fetched on demand: GET /api/period?key=2023-Q1)
  *   ai.js      "Draft with AI" – Chrome's on-device model, only if available
@@ -20,7 +23,7 @@
 import { $, el, put } from '../../core/web/dom.js';
 import { num } from '../../core/web/format.js';
 import { hideTip, showTip } from '../../core/web/tooltip.js';
-import { changed, st } from '../../core/web/review-store.js';
+import { changed, ps, st, view } from '../../core/web/review-store.js';
 import { publicSets } from '../terms/rules.js';
 import { drawerView, loaded, loadPeriod, ticketsOf } from './drawer.js';
 import * as ai from './ai.js';
@@ -35,10 +38,12 @@ let drawer = null;               // {key, kind: 'ticket' | 'none' | 'all', id?} 
 const drafts = new Map();        // period → {busy, progress, text, error}: AI drafts waiting for you
 let aiState = 'missing';         // ai.status()
 let ctx = null;                  // what render() worked out, reused when one card is redrawn
+let shownScope = null;           // the project the UI state above belongs to
 
-const size = () => (st.R.periodSize === 'half' ? 'half' : 'quarter');
-const periods = () => (st.A.periods && st.A.periods[size()]) || [];
-const notes = () => (st.R.periodNotes ||= {});
+const scope = () => view();      // all work, or the project selected at the top of the page
+const size = () => (ps().periodSize === 'half' ? 'half' : 'quarter');
+const periods = () => (scope().periods && scope().periods[size()]) || [];
+const notes = () => (ps().periodNotes ||= {});   // the selected project's notes
 const noteOf = (key) => notes()[key] || '';
 
 /** '2023-Q3' → 'Q3 2023', '2023-H1' → 'H1 2023'. */
@@ -48,7 +53,7 @@ const shortName = (key) => `${key.slice(5)} ${key.slice(0, 4)}`;
 function stats(p) {
   return [
     ['commits', num(p.commits)],
-    st.R.includeTickets && ['tickets', `${num(p.tickets)} (${num(p.newTickets)} new)`],
+    ps().includeTickets && ['tickets', `${num(p.tickets)} (${num(p.newTickets)} new)`],
     ['files', num(p.files)],
     ['lines', `+${num(p.linesAdded)} −${num(p.linesRemoved)}`],
   ].filter(Boolean);
@@ -88,6 +93,7 @@ function syncNoteMarks() {
   const written = list.filter((p) => noteOf(p.period).trim()).length;
   $('navTimeline').textContent = list.length ? `${written}/${list.length}` : '';
   $('periodNoteCount').textContent = `· ${written} of ${list.length} with a note`;
+  $('timelineSummary').textContent = list.length ? `${written} of ${list.length} periods have a note` : 'No periods yet';
   for (const p of periods()) {
     const bar = $(`bar-${p.period}`);
     if (bar) bar.classList.toggle('noted', !!noteOf(p.period).trim());
@@ -109,7 +115,7 @@ function openDrawer(key, view) {
   drawer = same ? null : { key, ...view };
   if (before && before !== key) refreshCard(before);
   refreshCard(key);
-  if (!same && !loaded(key)) loadPeriod(key).then(() => refreshCard(key)).catch((e) => alertCard(key, e));
+  if (!same && !loaded(key, st.scope)) loadPeriod(key, st.scope).then(() => refreshCard(key)).catch((e) => alertCard(key, e));
 }
 
 function closeDrawer() {
@@ -132,7 +138,7 @@ function memory(p) {
   const phrases = p.phrases.filter(keep(sets.phrases));
   const areas = p.areas.filter(keep(sets.words));
   const words = p.words.filter((w) => keep(sets.words)(w) && !areas.includes(w));
-  const full = showAll.has(p.period) && loaded(p.period);
+  const full = showAll.has(p.period) && loaded(p.period, st.scope);
   const tickets = full ? ticketsOf(full) : p.ticketList.slice(0, MAX_TICKETS_SHOWN);
   const more = p.tickets - tickets.length;
   const withoutTicket = full ? full.commits.filter((c) => !c.tickets.length).length : null;
@@ -154,7 +160,7 @@ function memory(p) {
 
   const showAllTickets = () => {
     showAll.add(p.period);
-    loadPeriod(p.period).then(() => refreshCard(p.period)).catch((e) => alertCard(p.period, e));
+    loadPeriod(p.period, st.scope).then(() => refreshCard(p.period)).catch((e) => alertCard(p.period, e));
   };
 
   const details = el('details', { class: 'memory' },
@@ -194,7 +200,7 @@ async function runDraft(p) {
     if (tag) tag.textContent = `Writing… (${d.progress})`;
   };
   try {
-    const data = await loadPeriod(key);
+    const data = await loadPeriod(key, st.scope);
     const text = await ai.draft(ai.buildInput(p, data.commits), noteOf(key), progress);
     drafts.set(key, { text });
     aiState = 'available';
@@ -294,12 +300,19 @@ function card(p) {
   const main = el('div', { class: 'pmain' }, note, p.commits > 0 && aiBox(p), p.commits > 0 && memory(p));
   const hasDrawer = drawer && drawer.key === p.period;
   return el('div', { class: 'period' + (hasDrawer ? ' with-drawer' : ''), id: `period-${p.period}` }, head,
-    el('div', { class: 'pbody' }, main, hasDrawer && drawerView(drawer, loaded(p.period), closeDrawer)));
+    el('div', { class: 'pbody' }, main, hasDrawer && drawerView(drawer, loaded(p.period, st.scope), closeDrawer)));
 }
 
 export function render() {
+  if (shownScope !== st.scope) {    // another project selected: its own cards, drawer and drafts
+    shownScope = st.scope;
+    drawer = null;
+    drafts.clear();
+    open.clear();
+    showAll.clear();
+  }
   $('periodSize').value = size();
-  $('includeTickets').checked = !!st.R.includeTickets;
+  $('includeTickets').checked = !!ps().includeTickets;
   $('periodExpand').textContent = allOpen ? 'Collapse all' : 'Expand all';
   renderAiControls();
 
@@ -309,8 +322,8 @@ export function render() {
   }
   ctx = {
     sets: publicSets(),
-    generic: new Set([...st.A.phrases, ...st.A.words].filter((i) => i.generic).map((i) => i.text)),
-    ticketById: new Map(st.A.tickets.map((t) => [t.id, t])),
+    generic: new Set([...scope().phrases, ...scope().words].filter((i) => i.generic).map((i) => i.text)),
+    ticketById: new Map(scope().tickets.map((t) => [t.id, t])),
   };
   if (drawer && !periods().some((p) => p.period === drawer.key)) drawer = null;   // grouping changed
   renderChart();
@@ -319,8 +332,8 @@ export function render() {
 }
 
 export function init() {
-  $('periodSize').addEventListener('change', (e) => { st.R.periodSize = e.target.value; changed(); });
-  $('includeTickets').addEventListener('change', (e) => { st.R.includeTickets = e.target.checked; changed(); });
+  $('periodSize').addEventListener('change', (e) => { ps().periodSize = e.target.value; changed(); });
+  $('includeTickets').addEventListener('change', (e) => { ps().includeTickets = e.target.checked; changed(); });
   $('periodExpand').addEventListener('click', () => {
     allOpen = !allOpen;
     open.clear();

@@ -46,6 +46,12 @@ header {
   gap: 16px;
 }
 
+.back {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
 header h1 {
   font-size: 16px;
   margin: 0;
@@ -78,7 +84,7 @@ header h1 {
 
 nav {
   position: sticky;
-  top: 72px;
+  top: 132px;
   align-self: start;
   display: flex;
   flex-direction: column;
@@ -120,7 +126,7 @@ section {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   padding: 22px 24px;
-  scroll-margin-top: 80px;
+  scroll-margin-top: 140px;
 }
 
 section>h2 {
@@ -378,8 +384,11 @@ h3.table-title {
 }
 
 h3.table-title button {
-  margin-left: auto;
   font-size: 12px;
+}
+
+h3.table-title > button {
+  margin-left: auto;
 }
 
 .paths {
@@ -1242,4 +1251,469 @@ button.pub-write:not(:disabled):hover {
 
 #publishState:empty {
   display: none;
+}
+
+/* ─── Projects ─── */
+.proj {
+  border: 1px solid #d6d3cb;
+  border-radius: 10px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+  background: #fff;
+}
+
+.proj-hidden {
+  background: #faf9f6;
+  border-style: dashed;
+}
+
+.proj-head {
+  display: flex;
+  gap: 16px;
+  align-items: end;
+  flex-wrap: wrap;
+}
+
+.proj-name,
+.proj-desc {
+  display: grid;
+  gap: 4px;
+  flex: 1;
+  min-width: 260px;
+}
+
+.proj-desc {
+  margin-top: 10px;
+}
+
+.proj-name span,
+.proj-desc span {
+  font-size: 12px;
+  font-weight: 600;
+  color: #57554f;
+}
+
+.proj-name input {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.proj-repos {
+  margin-top: 12px;
+}
+
+.proj-repos .move {
+  font-size: 12px;
+  color: #57554f;
+  white-space: nowrap;
+}
+
+.proj-repos select {
+  font: inherit;
+  font-size: 12px;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  max-width: 220px;
+}
+
+.proj-foot {
+  margin-top: 10px;
+  font-size: 12px;
+  color: #57554f;
+}
+
+.proj-out {
+  display: block;
+  margin-top: 4px;
+  color: var(--warn);
+}
+
+/* ─── "Crossed out" side panel (features/terms/crossed.js) ─── */
+.crossed-btn {
+  margin-left: auto;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.side-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(29, 29, 27, .18);
+  z-index: 39;
+}
+
+.side-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: min(440px, 92vw);
+  background: #fff;
+  border-left: 1px solid var(--line);
+  box-shadow: -8px 0 24px rgba(0, 0, 0, .12);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  animation: slidein .18s ease-out;
+}
+
+.side-panel[hidden],
+.side-backdrop[hidden] {
+  display: none;
+}
+
+.side-head {
+  display: flex;
+  align-items: center;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--line);
+}
+
+.side-head strong {
+  font-size: 16px;
+}
+
+.side-close {
+  margin-left: auto;
+  border: none;
+  background: none;
+  font-size: 22px;
+  line-height: 1;
+  padding: 0 6px;
+  color: #57554f;
+}
+
+.side-tools {
+  padding: 12px 18px;
+  border-bottom: 1px solid #efede7;
+  display: grid;
+  gap: 10px;
+}
+
+.side-tools input[type=search] {
+  max-width: none;
+}
+
+.side-hint {
+  margin: 0;
+  font-size: 12px;
+  color: #57554f;
+}
+
+.side-list {
+  overflow: auto;
+  flex: 1;
+  padding: 4px 18px 18px;
+}
+
+.side-group h4 {
+  margin: 14px 0 4px;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .04em;
+  color: #57554f;
+}
+
+.side-group ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.side-group li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  padding: 7px 0;
+  border-bottom: 1px solid #efede7;
+  font-size: 14px;
+}
+
+.side-count {
+  margin-left: auto;
+  font-size: 12px;
+  color: #57554f;
+  white-space: nowrap;
+}
+
+.side-group li button.link {
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* ─── Project bar: always visible under the header (features/projects/projects.js) ─── */
+.projbar {
+  position: sticky;
+  top: 49px;
+  z-index: 9;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 28px;
+  background: #fff;
+  border-bottom: 1px solid var(--line);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .04);
+}
+
+.projbar-label {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: .05em;
+  color: var(--muted);
+}
+
+.ptabs {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  flex: 1;
+  padding: 2px;
+}
+
+.ptab {
+  display: grid;
+  text-align: left;
+  gap: 1px;
+  padding: 7px 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  min-width: 150px;
+  white-space: nowrap;
+}
+
+.ptab:hover {
+  border-color: #c9c6bd;
+}
+
+.ptab.on {
+  background: var(--accent-soft);
+  border: 2px solid var(--accent);
+  padding: 6px 13px;
+}
+
+.ptab.out .ptab-name {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+.ptab-name {
+  font-weight: 650;
+  font-size: 14px;
+  color: var(--ink);
+}
+
+.ptab-status {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ptab-status::before {
+  content: "";
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: 1px;
+  background: currentColor;
+}
+
+.s-none { color: var(--warn); }
+.s-changed { color: #b54708; }
+.s-current { color: var(--ok); }
+.s-left-out, .s-unknown { color: var(--muted); }
+
+.manage-btn {
+  white-space: nowrap;
+}
+
+/* ─── Project details (first section) ─── */
+.pdetails {
+  border: 2px solid var(--accent);
+  display: grid;
+  gap: 12px;
+}
+
+.pd-top {
+  display: flex;
+  gap: 16px;
+  align-items: end;
+  flex-wrap: wrap;
+}
+
+.pd-field {
+  display: grid;
+  gap: 4px;
+}
+
+.pd-field.grow {
+  flex: 1;
+  min-width: 260px;
+}
+
+.pd-field span {
+  font-size: 12px;
+  font-weight: 600;
+  color: #57554f;
+}
+
+.pd-name {
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+}
+
+.pd-out {
+  padding-bottom: 8px;
+}
+
+.pd-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  font-size: 13px;
+  color: #57554f;
+}
+
+.pd-status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px;
+  font-size: 13px;
+  padding-top: 10px;
+  border-top: 1px solid #efede7;
+}
+
+.pd-go {
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--accent);
+  text-decoration: none;
+}
+
+/* ─── Folding sections (features/sections/sections.js) ─── */
+.sec-head {
+  display: flex;
+  align-items: baseline;
+  gap: 14px;
+  margin-bottom: 4px;
+}
+
+.sec-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: none;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  color: inherit;
+}
+
+.sec-toggle h2 {
+  font-size: 17px;
+  margin: 0;
+  letter-spacing: -.01em;
+}
+
+.chev {
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--muted);
+  border-bottom: 2px solid var(--muted);
+  transform: rotate(45deg);
+  margin: 0 4px 4px 2px;
+  transition: transform .15s;
+}
+
+section.folded .chev {
+  transform: rotate(-45deg);
+  margin-bottom: 0;
+}
+
+.sec-summary {
+  margin-left: auto;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 500;
+  text-align: right;
+}
+
+section.folded {
+  padding-top: 14px;
+  padding-bottom: 14px;
+}
+
+section.folded .sec-head {
+  margin-bottom: 0;
+}
+
+section.folded .sec-body {
+  display: none;
+}
+
+.sec-body > .lede:first-child {
+  margin-top: 6px;
+}
+
+nav .nav-final {
+  margin-top: 8px;
+  border: 1px solid var(--accent);
+  color: var(--accent);
+}
+
+.nav-tools {
+  margin-top: 14px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.nav-tools button.link {
+  font-size: 12px;
+}
+
+/* Review & export: the button row */
+.pub-write-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+}
+
+.pub-write-box .pub-write-help {
+  flex-basis: 100%;
+}
+
+/* "Manage projects" panel is wider than the crossed-out one */
+.side-panel.wide {
+  width: min(760px, 96vw);
+}
+
+.side-panel .proj {
+  margin-top: 14px;
+}
+
+.proj-selected {
+  border: 2px solid var(--accent);
+}
+
+/* "Hide all · Show all" next to each table's title (features/terms/tables.js) */
+.table-title .bulk {
+  margin-left: 14px;
+  padding-left: 14px;
+  border-left: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.table-title .bulk button:disabled {
+  color: var(--muted);
+  cursor: default;
+  text-decoration: none;
 }

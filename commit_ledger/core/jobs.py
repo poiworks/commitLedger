@@ -26,7 +26,7 @@ from commit_ledger.core.http_client import HttpClient, HttpError, NetworkError, 
 from commit_ledger.features.sources.identity import resolve_identity
 from commit_ledger.features.sources.providers import provider_class
 from commit_ledger.features.seal.seal import SealError, seal
-from commit_ledger.features.seal.timestamp import TimestampError, timestamp_root
+from commit_ledger.features.seal.timestamp import TimestampError, timestamp_batches
 from commit_ledger.core.util import StopRequested, check_stop, reset_stop
 
 def make_provider(source, cfg):
@@ -44,7 +44,7 @@ JOBS = {
     "run": ("Collect everything", True),
     "retry_failed": ("Retry failed commits", False),
     "seal": ("Seal (Merkle root)", False),
-    "timestamp": ("Timestamp the root", False),
+    "timestamp": ("Timestamp the seals", False),
 }
 
 
@@ -73,9 +73,10 @@ def run_job(name, cfg):
             return True, "Re-queued %d" % n
         if name == "seal":
             result = seal(db, cfg)
-            return True, "Root %s…" % result["root"][:16]
+            n = len(result["batches"])
+            return True, ("%d new seal batch%s" % (n, "" if n == 1 else "es")) if n else "Nothing new to seal"
         if name == "timestamp":
-            timestamp_root(db, cfg)
+            timestamp_batches(db, cfg)
             return True, "Timestamped"
 
         # Jobs below talk to the code hosts: one source after another. A
@@ -100,6 +101,9 @@ def run_job(name, cfg):
                 if name in ("collect", "run"):
                     collect(db, provider, identity)
                 if name in ("details", "run"):
+                    back = db.requeue_inside(source.id, source.in_window)
+                    if back:
+                        log.info("%s: %d commit(s) are inside your working window again; queued for details." % (source.label, back))
                     details(db, provider, cfg.skip_merges)
             except (ConfigError, HttpError, NetworkError) as e:
                 msg = e.short() if isinstance(e, HttpError) else str(e)

@@ -80,7 +80,8 @@ class BitbucketProvider(Provider):
                 "name": me.get("display_name") or me.get("nickname"),
                 "login": me.get("nickname")}
 
-    def listing_passes(self, repo_path, identity, emails):
+    def listing_passes(self, repo_path, identity, emails, newer_than=None):
+        # No date filter on Bitbucket: newest first, collect.py stops at newer_than.
         ws, repo = repo_path.split("/", 1)
         url = "%s/repositories/%s/%s/commits?pagelen=100&fields=%s" % (
             self._api(), _q(ws), _q(repo), _q(COMMIT_FIELDS))

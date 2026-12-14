@@ -57,6 +57,7 @@ resource resources layout layouts page pages screen screens style styles theme t
 img image images icon icons font fonts hook hooks store stores reducer reducers action actions saga sagas selector selectors
 migration migrations script scripts tool tools setup init env local prod production
 staging github gitlab bitbucket pipelines docker dockerfile makefile jenkinsfile
+button checkbox alert input
 """
 
 

@@ -1,5 +1,10 @@
 """
-timestamp.py – step 5: prove the sealed root existed today, via OpenTimestamps.
+timestamp.py – step 5: prove each seal existed today, via OpenTimestamps.
+
+Seals are per repo and come in batches (seal.py). Timestamping sends the root
+of every batch that has no timestamp yet and writes one proof per batch:
+seal/<repo>/batch-N.ots. Batches that already have one are left alone, so
+their earlier date is kept.
 
 What is sent: ONLY the 32-byte root, to public OpenTimestamps "calendar"
 servers. They gather many such hashes and anchor them in one Bitcoin
@@ -85,49 +90,49 @@ def build_ots_file(digest, calendar_answers):
     return out
 
 
-def timestamp_root(db, cfg, calendars=None):
-    """Send the sealed root to the calendars and write seal/root.ots."""
-    root_hex = db.get_meta("seal_root")
-    if not root_hex:
-        raise TimestampError("Seal your data first (step 4).")
-    digest = bytes.fromhex(root_hex)
-    calendars = calendars or CALENDARS
-
-    log.info("Sending ONLY the 32-byte root %s… to %d OpenTimestamps calendars." % (root_hex[:16], len(calendars)))
+def stamp_digest(digest, calendars):
+    """Send one 32-byte digest to the calendars. Returns the .ots bytes and how many answered."""
     answers = []
     for url in calendars:
         check_stop()
         try:
             answers.append(submit_to_calendar(url, digest))
-            log.info("  ✓ %s accepted it" % url)
+            log.info("    ✓ %s accepted it" % url)
         except (urllib.error.URLError, OSError, TimestampError) as e:
-            log.warn("  ✗ %s: %s" % (url, getattr(e, "reason", e)))
-
+            log.warn("    ✗ %s: %s" % (url, getattr(e, "reason", e)))
     if len(answers) < MIN_CALENDARS:
         raise TimestampError(
             "Only %d calendar(s) answered (need %d). Check your internet connection and try again."
             % (len(answers), MIN_CALENDARS))
-
-    os.makedirs(cfg.seal_dir, exist_ok=True)
-    with open(cfg.ots_path, "wb") as f:
-        f.write(build_ots_file(digest, answers))
-
-    stamped = now_iso()
-    db.set_meta("ots_root", root_hex)
-    db.set_meta("ots_created_at", stamped)
-    db.set_meta("ots_calendars", str(len(answers)))
-    log.info("Timestamp saved to %s (pending; confirmed in Bitcoin within a few hours)." % cfg.ots_path)
-    return {"path": cfg.ots_path, "calendars": len(answers), "createdAt": stamped}
+    return build_ots_file(digest, answers), len(answers)
 
 
-def timestamp_state(db, cfg):
-    """{"root", "createdAt", "calendars", "matchesSeal"} or None."""
-    root = db.get_meta("ots_root")
-    if not root or not os.path.exists(cfg.ots_path):
-        return None
-    return {
-        "root": root,
-        "createdAt": db.get_meta("ots_created_at"),
-        "calendars": int(db.get_meta("ots_calendars") or 0),
-        "matchesSeal": root == db.get_meta("seal_root"),
-    }
+def timestamp_batches(db, cfg, calendars=None):
+    """
+    Timestamp every current seal batch that has no proof yet.
+    Returns [{"repo", "batch", "path", "calendars"}].
+    """
+    from commit_ledger.features.seal.seal import batch_current, repo_slug   # here: seal imports nothing from us
+    calendars = calendars or CALENDARS
+    todo = [b for b in db.seal_batches() if not b["ots_file"] and batch_current(db, b)]
+    if not todo:
+        if not db.seal_batches():
+            raise TimestampError("Seal your data first (step 4).")
+        log.info("Every seal already has a timestamp.")
+        return []
+    log.info("Sending ONLY each seal's 32-byte root to %d OpenTimestamps calendars (%d seal(s))."
+             % (len(calendars), len(todo)))
+    done = []
+    for b in todo:
+        log.info("  %s batch %d: root %s…" % (b["repo"], b["batch"], b["root"][:16]))
+        data, answered = stamp_digest(bytes.fromhex(b["root"]), calendars)
+        folder = os.path.join(cfg.seal_dir, repo_slug(b["repo"]))
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, "batch-%d.ots" % b["batch"])
+        with open(path, "wb") as f:
+            f.write(data)
+        rel = os.path.relpath(path, cfg.root)
+        db.set_batch_ots(b["repo"], b["batch"], rel, now_iso(), answered)
+        done.append({"repo": b["repo"], "batch": b["batch"], "path": rel, "calendars": answered})
+    log.info("Saved %d timestamp(s) (pending; confirmed in Bitcoin within a few hours)." % len(done))
+    return done

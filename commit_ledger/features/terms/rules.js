@@ -10,16 +10,17 @@
  * Phrases and words are independent: hiding a word never hides a phrase.
  */
 import { lc } from '../../core/web/format.js';
-import { st, toggleIn } from '../../core/web/review-store.js';
+import { ps, toggleIn, view } from '../../core/web/review-store.js';
 
 // kind → the review.json lists it uses
 const LISTS = {
-  phrase: { hidden: 'hiddenPhrases', featured: 'featuredPhrases', items: () => st.A.phrases },
-  word: { hidden: 'hiddenWords', featured: 'featuredWords', items: () => st.A.words },
+  // items: the selected project's (or all work's) – hidden / featured lists are shared by all
+  phrase: { hidden: 'hiddenPhrases', featured: 'featuredPhrases', items: () => view().phrases },
+  word: { hidden: 'hiddenWords', featured: 'featuredWords', items: () => view().words },
 };
-const list = (name) => (st.R[name] ||= []);
+const list = (name) => (ps()[name] ||= []);     // the selected project's lists
 
-const blockTerms = () => (st.R.blockTerms || []).map((t) => lc(t).trim()).filter(Boolean);
+const blockTerms = () => (ps().blockTerms || []).map((t) => lc(t).trim()).filter(Boolean);
 
 /** Contains a block term (client name, codename…)? Also used by the overview. */
 export const isBlocked = (text) => blockTerms().some((t) => lc(text).includes(t));
@@ -28,7 +29,7 @@ export const isHidden = (kind, text) => list(LISTS[kind].hidden).includes(text);
 export const isFeatured = (kind, text) => list(LISTS[kind].featured).includes(text);
 
 export const isPublic = (kind, item) =>
-  (item.commits >= st.R.minCommits || isFeatured(kind, item.text)) && !isHidden(kind, item.text) && !isBlocked(item.text);
+  (item.commits >= ps().minCommits || isFeatured(kind, item.text)) && !isHidden(kind, item.text) && !isBlocked(item.text);
 
 /** Public items of one kind, in analysis order (most commits first). */
 export const publicItems = (kind) => LISTS[kind].items().filter((i) => isPublic(kind, i));
@@ -45,7 +46,7 @@ export function cloudItems() {
     ...publicItems('phrase').map((p) => ({ ...p, kind: 'phrase', featured: isFeatured('phrase', p.text) })),
     ...publicItems('word').map((w) => ({ ...w, kind: 'word', featured: isFeatured('word', w.text) })),
   ].sort((a, b) => b.commits - a.commits || b.count - a.count || (a.text < b.text ? -1 : 1));
-  const max = st.R.maxCloud;
+  const max = ps().maxCloud;
   return all.slice(0, max).concat(all.slice(max).filter((x) => x.featured));
 }
 
@@ -54,19 +55,46 @@ export function reasonNotPublic(kind, item) {
   if (isPublic(kind, item)) return '';
   if (isBlocked(item.text)) return 'blocked';
   if (isHidden(kind, item.text)) return 'hidden';
-  return `< ${st.R.minCommits} commits (★ to publish anyway)`;
+  return `< ${ps().minCommits} commits (★ to publish anyway)`;
 }
 
 /** Feature / un-feature. Featuring un-hides. */
 export function toggleFeatured(kind, text) {
   const { hidden, featured } = LISTS[kind];
   toggleIn(list(featured), text);
-  if (isFeatured(kind, text)) st.R[hidden] = list(hidden).filter((x) => x !== text);
+  if (isFeatured(kind, text)) ps()[hidden] = list(hidden).filter((x) => x !== text);
+}
+
+/**
+ * Hide many at once (the tables' "Hide all"). Featured ★ terms stay public:
+ * starring is a deliberate choice, so a bulk hide doesn't undo it.
+ * Returns how many were newly hidden.
+ */
+export function hideMany(kind, texts) {
+  const hidden = list(LISTS[kind].hidden);
+  const have = new Set(hidden);
+  let n = 0;
+  for (const t of texts) {
+    if (!have.has(t) && !isFeatured(kind, t)) {
+      hidden.push(t);
+      have.add(t);
+      n += 1;
+    }
+  }
+  return n;
+}
+
+/** Bring many back at once (the tables' "Show all"). Returns how many. */
+export function showMany(kind, texts) {
+  const drop = new Set(texts);
+  const before = list(LISTS[kind].hidden).length;
+  ps()[LISTS[kind].hidden] = list(LISTS[kind].hidden).filter((t) => !drop.has(t));
+  return before - ps()[LISTS[kind].hidden].length;
 }
 
 /** Hide / un-hide. Hiding un-features. */
 export function toggleHidden(kind, text) {
   const { hidden, featured } = LISTS[kind];
   toggleIn(list(hidden), text);
-  if (isHidden(kind, text)) st.R[featured] = list(featured).filter((x) => x !== text);
+  if (isHidden(kind, text)) ps()[featured] = list(featured).filter((x) => x !== text);
 }

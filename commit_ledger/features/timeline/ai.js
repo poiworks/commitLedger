@@ -16,7 +16,7 @@
  * The draft is only a suggestion: you choose "Use this", and the leak check
  * still scans the note before anything is published.
  */
-import { st } from '../../core/web/review-store.js';
+import { ps, st } from '../../core/web/review-store.js';
 
 // Same options for availability() and create(), as the API requires.
 const OPTIONS = {
@@ -70,7 +70,7 @@ function cleanSubject(message, regexes, blocks) {
  */
 export function buildInput(period, commits) {
   const regexes = ticketRegexes();
-  const blocks = (st.R.blockTerms || []).map((t) => t.trim()).filter(Boolean);
+  const blocks = (ps().blockTerms || []).map((t) => t.trim()).filter(Boolean);
   const tasks = new Map();
   commits.forEach((c, i) => {
     const key = c.tickets[0] || `#${i}`;
@@ -136,6 +136,6 @@ export function draftProblems(text) {
   const found = [];
   for (const re of ticketRegexes()) for (const m of text.matchAll(re)) found.push(m[0]);
   const low = text.toLowerCase();
-  for (const b of st.R.blockTerms || []) if (b.trim() && low.includes(b.trim().toLowerCase())) found.push(b.trim());
+  for (const b of ps().blockTerms || []) if (b.trim() && low.includes(b.trim().toLowerCase())) found.push(b.trim());
   return found;
 }
