@@ -68,7 +68,7 @@ CREATE TABLE IF NOT EXISTS commits (
     is_merge      INTEGER NOT NULL,
     matched_by    TEXT,                       -- "account" or "email"
     message       TEXT,                       -- full commit message (local only)
-    status        TEXT NOT NULL DEFAULT 'pending',  -- pending | done | failed | skipped
+    status        TEXT NOT NULL DEFAULT 'pending',  -- pending | done | failed | skipped | outside (of the working window)
     attempts      INTEGER NOT NULL DEFAULT 0,
     last_error    TEXT,
     files_changed INTEGER,
@@ -92,6 +92,32 @@ CREATE TABLE IF NOT EXISTS commit_files (
 
 CREATE INDEX IF NOT EXISTS idx_commits_status ON commits(status);
 CREATE INDEX IF NOT EXISTS idx_commits_date   ON commits(date);
+
+-- Seals (step 4), one or more per repo. Each "batch" is a Merkle tree over
+-- some of a repo's commits: the first seal takes all of them, a later seal
+-- (after a refresh brought new commits) takes only the new ones, so older
+-- commits keep their earlier timestamp. Added in v4.1: new tables only, so
+-- older databases gain them without any change to existing data.
+CREATE TABLE IF NOT EXISTS seal_batches (
+    repo            TEXT NOT NULL,
+    batch           INTEGER NOT NULL,              -- 1, 2, … per repo
+    root            TEXT NOT NULL,                 -- hex Merkle root
+    count           INTEGER NOT NULL,
+    first_date      TEXT,
+    last_date       TEXT,
+    created_at      TEXT NOT NULL,
+    ots_file        TEXT,                          -- seal/<repo>/batch-N.ots once timestamped
+    ots_created_at  TEXT,
+    ots_calendars   INTEGER,
+    PRIMARY KEY (repo, batch)
+);
+
+CREATE TABLE IF NOT EXISTS seal_members (
+    repo   TEXT NOT NULL,
+    hash   TEXT NOT NULL,
+    batch  INTEGER NOT NULL,
+    PRIMARY KEY (repo, hash)
+);
 """
 
 
@@ -175,6 +201,20 @@ class Database:
         self.conn.execute("UPDATE passes SET next_url = NULL, done = 0 WHERE full_name = ? AND pass_id = ?",
                           (full_name, pass_id))
 
+    def relist(self, full_name):
+        """List this repo again from page 1 (the working window got wider). Already-saved commits stay."""
+        with self.transaction():
+            self.conn.execute("UPDATE repos SET listing_done = 0, pages_fetched = 0, commits_seen = 0, updated_at = ? "
+                              "WHERE full_name = ?", (now_iso(), full_name))
+            self.conn.execute("DELETE FROM passes WHERE full_name = ?", (full_name,))
+
+    def clear_passes(self, full_name, prefix):
+        """Forget the passes whose id starts with `prefix` (a finished top-up: "new:…")."""
+        self.conn.execute("DELETE FROM passes WHERE full_name = ? AND pass_id LIKE ?", (full_name, prefix + "%"))
+
+    def del_meta(self, key):
+        self.conn.execute("DELETE FROM meta WHERE key = ?", (key,))
+
     def set_listing_done(self, full_name, done=True):
         self.conn.execute("UPDATE repos SET listing_done = ?, updated_at = ? WHERE full_name = ?",
                           (1 if done else 0, now_iso(), full_name))
@@ -249,6 +289,23 @@ class Database:
             "WHERE repo = ? AND hash = ?",
             (str(message)[:500], now_iso(), commit["repo"], commit["hash"]))
 
+    def mark_outside(self, commit):
+        """Outside the source's working window: never fetched, sealed or analysed."""
+        self.conn.execute("UPDATE commits SET status = 'outside', last_error = NULL WHERE repo = ? AND hash = ?",
+                          (commit["repo"], commit["hash"]))
+
+    def requeue_inside(self, source_id, in_window):
+        """Commits marked 'outside' that are inside the window again (it was widened) → pending.
+        in_window(date_iso) → bool is the source's own test. Returns how many came back."""
+        rows = self._all(
+            "SELECT c.repo, c.hash, c.date FROM commits c JOIN repos r ON r.full_name = c.repo "
+            "WHERE c.status = 'outside' AND r.source_id = ?", (source_id,))
+        back = [r for r in rows if in_window(r["date"])]
+        with self.transaction():
+            for r in back:
+                self.conn.execute("UPDATE commits SET status = 'pending' WHERE repo = ? AND hash = ?", (r["repo"], r["hash"]))
+        return len(back)
+
     def mark_skipped(self, commit, reason):
         self.conn.execute(
             "UPDATE commits SET status = 'skipped', last_error = ?, fetched_at = ? WHERE repo = ? AND hash = ?",
@@ -262,7 +319,7 @@ class Database:
             "UPDATE commits SET status = 'pending' WHERE status = 'skipped' AND is_merge = 1").rowcount
 
     def count_by_status(self):
-        out = {"pending": 0, "done": 0, "failed": 0, "skipped": 0}
+        out = {"pending": 0, "done": 0, "failed": 0, "skipped": 0, "outside": 0}
         for r in self.conn.execute("SELECT status, COUNT(*) AS n FROM commits GROUP BY status"):
             out[r["status"]] = r["n"]
         return out
@@ -273,8 +330,22 @@ class Database:
         for r in self.conn.execute(
                 "SELECT r.source_id AS sid, c.status AS status, COUNT(*) AS n FROM commits c "
                 "JOIN repos r ON r.full_name = c.repo GROUP BY r.source_id, c.status"):
-            out.setdefault(r["sid"], {"pending": 0, "done": 0, "failed": 0, "skipped": 0})[r["status"]] = r["n"]
+            out.setdefault(r["sid"], {"pending": 0, "done": 0, "failed": 0, "skipped": 0, "outside": 0})[r["status"]] = r["n"]
         return out
+
+    def counts_by_repo(self):
+        """{repo: {"pending": n, "done": n, "failed": n, "skipped": n, "outside": n}} – step 3's Details column."""
+        out = {}
+        for r in self.conn.execute("SELECT repo, status, COUNT(*) AS n FROM commits GROUP BY repo, status"):
+            out.setdefault(r["repo"], {"pending": 0, "done": 0, "failed": 0, "skipped": 0, "outside": 0})[r["status"]] = r["n"]
+        return out
+
+    def recent_fetched(self, limit=6):
+        """The last commits whose details were fetched (or failed), newest first. No messages."""
+        return self._all(
+            "SELECT repo, hash, date, status, files_changed, lines_added, lines_removed, last_error, fetched_at "
+            "FROM commits WHERE fetched_at IS NOT NULL AND status IN ('done', 'failed') "
+            "ORDER BY fetched_at DESC LIMIT ?", (limit,))
 
     def failed_sample(self, limit=10):
         return self._all(
@@ -296,6 +367,59 @@ class Database:
                 self.conn.execute(
                     "UPDATE commits SET salt = ? WHERE repo = ? AND hash = ? AND salt IS NULL",
                     (salt, repo, h))
+
+    # ── seal batches (features/seal/seal.py) ───────────────────────────
+
+    def seal_batches(self):
+        """Every seal batch, oldest repo/batch first."""
+        return self._all("SELECT * FROM seal_batches ORDER BY repo, batch")
+
+    def batch_rows(self, repo, batch):
+        """The commit rows of one batch (any order; callers sort by merkle.sort_key)."""
+        return self._all(
+            "SELECT c.*, r.source_id FROM seal_members m JOIN commits c ON c.repo = m.repo AND c.hash = m.hash "
+            "LEFT JOIN repos r ON r.full_name = c.repo WHERE m.repo = ? AND m.batch = ?", (repo, batch))
+
+    def unsealed_finished(self):
+        """Finished commits that are in no seal batch yet, oldest first."""
+        return self._all(
+            "SELECT c.*, r.source_id FROM commits c LEFT JOIN repos r ON r.full_name = c.repo "
+            "LEFT JOIN seal_members m ON m.repo = c.repo AND m.hash = c.hash "
+            "WHERE c.status IN ('done', 'skipped') AND m.hash IS NULL ORDER BY c.date ASC, c.hash ASC")
+
+    def pending_by_repo(self):
+        """{repo: commits still waiting for details}."""
+        return {r["repo"]: r["n"] for r in self._all(
+            "SELECT repo, COUNT(*) AS n FROM commits WHERE status = 'pending' GROUP BY repo")}
+
+    def add_batch(self, repo, root, rows, created_at):
+        """Store a new batch for `repo` (rows already salted and sorted). Returns its number."""
+        with self.transaction():
+            # Numbers are never reused, even after a batch is dropped: an older
+            # export may still name "batch 1" and its .ots file.
+            last = self.conn.execute("SELECT MAX(batch) AS b FROM seal_batches WHERE repo = ?", (repo,)).fetchone()
+            used = self.conn.execute("SELECT value FROM meta WHERE key = ?", ("last_batch:" + repo,)).fetchone()
+            batch = max(last["b"] or 0, int(used["value"]) if used and used["value"] else 0) + 1
+            self.conn.execute("INSERT INTO meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                              ("last_batch:" + repo, str(batch)))
+            self.conn.execute(
+                "INSERT INTO seal_batches (repo, batch, root, count, first_date, last_date, created_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?)",
+                (repo, batch, root, len(rows), rows[0]["date"], rows[-1]["date"], created_at))
+            self.conn.executemany("INSERT INTO seal_members (repo, hash, batch) VALUES (?, ?, ?)",
+                                  [(repo, r["hash"], batch) for r in rows])
+        return batch
+
+    def drop_batch(self, repo, batch):
+        """Forget a batch whose data changed: its commits become unsealed again."""
+        with self.transaction():
+            self.conn.execute("DELETE FROM seal_members WHERE repo = ? AND batch = ?", (repo, batch))
+            self.conn.execute("DELETE FROM seal_batches WHERE repo = ? AND batch = ?", (repo, batch))
+
+    def set_batch_ots(self, repo, batch, path, created_at, calendars):
+        self.conn.execute(
+            "UPDATE seal_batches SET ots_file = ?, ots_created_at = ?, ots_calendars = ? WHERE repo = ? AND batch = ?",
+            (path, created_at, calendars, repo, batch))
 
     def all_files(self):
         return self._all("SELECT repo, hash, path FROM commit_files")

@@ -12,7 +12,7 @@
 import { $, el, put } from '../../core/web/dom.js';
 import { span } from '../../core/web/format.js';
 import { hideTip, showTip } from '../../core/web/tooltip.js';
-import { changed, st } from '../../core/web/review-store.js';
+import { changed, ps, st, view } from '../../core/web/review-store.js';
 import { cloudItems, toggleFeatured, toggleHidden } from './rules.js';
 
 const FONTS = {
@@ -38,11 +38,11 @@ function recencyColour(lastIso, t0, t1) {
   return `rgb(${mix(183, 47)},${mix(196, 93)},${mix(207, 80)})`;
 }
 
-/** "Featured: ★ invoice pdf export × ★ billing ×", "Hidden: logo ×" – × undoes. */
+/** "Featured: ★ invoice pdf export × ★ billing ×" – × undoes. (Crossed-out terms: crossed.js side panel.) */
 function renderChips() {
   const entries = (phraseList, wordList) => [
-    ...(st.R[phraseList] || []).map((t) => ['phrase', t]),
-    ...(st.R[wordList] || []).map((t) => ['word', t]),
+    ...(ps()[phraseList] || []).map((t) => ['phrase', t]),
+    ...(ps()[wordList] || []).map((t) => ['word', t]),
   ];
   const group = (title, list, chipClass, undo, undoTitle) => list.length > 0 && [
     el('span', { class: 'muted', style: 'font-size:12px;align-self:center', text: title }),
@@ -50,8 +50,7 @@ function renderChips() {
       el('button', { title: undoTitle, text: '×', onclick: () => { undo(kind, t); changed(); } }))),
   ];
   put($('termChips'),
-    group('Featured:', entries('featuredPhrases', 'featuredWords'), 'featured', toggleFeatured, 'Stop featuring'),
-    group('Hidden:', entries('hiddenPhrases', 'hiddenWords'), '', toggleHidden, 'Show again'));
+    group('Featured:', entries('featuredPhrases', 'featuredWords'), 'featured', toggleFeatured, 'Stop featuring'));
 }
 
 export function render() {
@@ -67,7 +66,7 @@ export function render() {
 
   const counts = items.map((i) => i.commits);
   const maxC = Math.max(...counts), minC = Math.min(...counts);
-  const t0 = Date.parse(st.A.summary.firstCommit), t1 = Date.parse(st.A.summary.lastCommit);
+  const t0 = Date.parse(view().summary.firstCommit), t1 = Date.parse(view().summary.lastCommit);
   const measure = document.createElement('canvas').getContext('2d');
   const scale = Math.min(1, W / 900);
   const placed = [];

@@ -3,7 +3,7 @@
  */
 import { $, el, put } from '../../core/web/dom.js';
 import { day, days, num } from '../../core/web/format.js';
-import { st } from '../../core/web/review-store.js';
+import { view } from '../../core/web/review-store.js';
 import { publicItems } from '../terms/rules.js';
 
 const tile = (label, value, sub) =>
@@ -11,7 +11,7 @@ const tile = (label, value, sub) =>
     sub && el('div', { class: 's', text: sub }));
 
 export function render() {
-  const { A } = st;
+  const A = view();   // all work, or the selected project
   const s = A.summary;
   const total = Math.round((Date.parse(s.lastCommit) - Date.parse(s.firstCommit)) / 86400000) + 1;
   $('stats').replaceChildren(

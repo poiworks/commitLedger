@@ -2,15 +2,16 @@
  * block.js – block terms: anything confidential (client name, codenames…).
  * A term removes every word, phrase and ticket containing it, and the
  * server refuses to publish if it appears anywhere in the output.
+ * Per project: each project has its own list (ps().blockTerms).
  */
 import { $, el } from '../../core/web/dom.js';
 import { lc } from '../../core/web/format.js';
-import { changed, st } from '../../core/web/review-store.js';
+import { changed, ps, view } from '../../core/web/review-store.js';
 
 /** How much a term would remove – shown before and after adding it. */
 function matchesOf(term) {
   const t = lc(term);
-  const { phrases, words, tickets } = st.A;
+  const { phrases, words, tickets } = view();    // the selected project
   const count = (list) => list.filter((x) => lc(x.text ?? x.id).includes(t)).length;
   const inExamples = (list) => list.reduce((n, x) => n + (x.examples || []).filter((e) => lc(e).includes(t)).length, 0);
   return {
@@ -26,7 +27,7 @@ const summary = (m) => `${m.phrases} phrases, ${m.words} words, ${m.tickets} tic
 
 function add() {
   const value = $('blockInput').value.trim();
-  if (value && !st.R.blockTerms.some((t) => lc(t) === lc(value))) st.R.blockTerms.push(value);
+  if (value && !ps().blockTerms.some((t) => lc(t) === lc(value))) ps().blockTerms.push(value);
   $('blockInput').value = '';
   $('blockPreview').textContent = '';
   changed();
@@ -40,16 +41,16 @@ function preview() {
 }
 
 export function render() {
-  $('blockChips').replaceChildren(...st.R.blockTerms.map((term) => {
+  $('blockChips').replaceChildren(...ps().blockTerms.map((term) => {
     const m = matchesOf(term);
     return el('span', { class: 'chip block', title: `removes ${summary(m)}` },
       `${term} · ${summary(m)}`,
       el('button', { text: '×', title: 'Remove', onclick: () => {
-        st.R.blockTerms = st.R.blockTerms.filter((x) => x !== term);
+        ps().blockTerms = ps().blockTerms.filter((x) => x !== term);
         changed();
       } }));
   }));
-  $('navBlock').textContent = st.R.blockTerms.length || '';
+  $('navBlock').textContent = ps().blockTerms.length || '';
 }
 
 export function init() {

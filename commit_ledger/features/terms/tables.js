@@ -6,12 +6,19 @@
  *
  * Each row: Public checkbox (hide/show), ★ (feature), counts and dates.
  * One search box filters both. Examples are local only – never exported.
+ *
+ * "Hide all" / "Show all" per table act on every row that matches the search
+ * (all rows when the search is empty). Hide all keeps ★ terms and turns on
+ * "show hidden", so you can tick back just the ones you want – easier than
+ * unticking 300 file-name words one by one.
  */
 import { $, el } from '../../core/web/dom.js';
 import { days, lc, num, span } from '../../core/web/format.js';
 import { pageSlice, pager } from '../../core/web/pager.js';
-import { changed, st } from '../../core/web/review-store.js';
-import { isBlocked, isFeatured, isPublic, publicItems, reasonNotPublic, toggleFeatured, toggleHidden } from './rules.js';
+import { changed, ps, st, view } from '../../core/web/review-store.js';
+import {
+  hideMany, isBlocked, isFeatured, isHidden, isPublic, publicItems, reasonNotPublic, showMany, toggleFeatured, toggleHidden,
+} from './rules.js';
 
 const PAGE_SIZE = 100;
 const pages = { phrase: 0, word: 0 };
@@ -38,7 +45,7 @@ function row(kind, item) {
   const featured = isFeatured(kind, item.text);
   const box = el('input', {
     type: 'checkbox', title: reason || 'Public', checked: !reason,
-    disabled: isBlocked(item.text) || (item.commits < st.R.minCommits && !featured),
+    disabled: isBlocked(item.text) || (item.commits < ps().minCommits && !featured),
     onchange: () => { toggleHidden(kind, item.text); changed(); },
   });
   const cells = [
@@ -56,6 +63,23 @@ function row(kind, item) {
   return el('tr', { class: (reason ? 'off' : '') + (featured ? ' featured' : '') }, cells);
 }
 
+/** The rows "Hide all" / "Show all" act on: everything matching the search, hidden or not. */
+function matchingSearch(kind) {
+  const q = lc($('termSearch').value.trim());
+  const items = kind === 'phrase' ? view().phrases : view().words;
+  return { q, texts: items.filter((i) => !q || i.text.includes(q)).map((i) => i.text) };
+}
+
+function bulkLabels(kind) {
+  const { q, texts } = matchingSearch(kind);
+  const visible = texts.filter((t) => !isHidden(kind, t) && !isFeatured(kind, t)).length;
+  const hidden = texts.filter((t) => isHidden(kind, t)).length;
+  $(kind + 'HideAll').textContent = q ? `Hide ${num(visible)} matching` : 'Hide all';
+  $(kind + 'HideAll').disabled = !visible;
+  $(kind + 'ShowAll').textContent = q ? `Show ${num(hidden)} matching` : 'Show all';
+  $(kind + 'ShowAll').disabled = !hidden;
+}
+
 function renderTable(kind, items, rowsId, pagerId, countId) {
   const q = lc($('termSearch').value.trim());
   const showHidden = $('termShowHidden').checked;
@@ -66,11 +90,12 @@ function renderTable(kind, items, rowsId, pagerId, countId) {
   pager($(pagerId), matching.length, view.page, view.pages, (p) => { pages[kind] = p; render(); });
   $(countId).textContent = `· ${num(publicItems(kind).length)} public of ${num(items.length)}`;
   $(kind + 'Expand').textContent = expanded[kind] ? 'Collapse all' : 'Expand all';
+  bulkLabels(kind);
 }
 
 export function render() {
-  renderTable('phrase', st.A.phrases, 'phraseRows', 'phrasePager', 'phraseCount');
-  renderTable('word', st.A.words, 'wordRows', 'wordPager', 'wordCount');
+  renderTable('phrase', view().phrases, 'phraseRows', 'phrasePager', 'phraseCount');
+  renderTable('word', view().words, 'wordRows', 'wordPager', 'wordCount');
   $('navWords').textContent = publicItems('phrase').length + publicItems('word').length;
 }
 
@@ -79,5 +104,15 @@ export function init() {
   $('termShowHidden').addEventListener('change', () => { pages.phrase = pages.word = 0; render(); });
   for (const kind of ['phrase', 'word']) {
     $(kind + 'Expand').addEventListener('click', () => { expanded[kind] = !expanded[kind]; render(); });
+    $(kind + 'HideAll').addEventListener('click', () => {
+      if (hideMany(kind, matchingSearch(kind).texts)) {
+        $('termShowHidden').checked = true;       // so you can tick back the ones you want
+        pages[kind] = 0;
+        changed();
+      }
+    });
+    $(kind + 'ShowAll').addEventListener('click', () => {
+      if (showMany(kind, matchingSearch(kind).texts)) changed();
+    });
   }
 }

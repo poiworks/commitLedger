@@ -8,8 +8,9 @@
  * fetched once per period and kept in memory. Local only, like the rest of
  * "Jog my memory": nothing here is published.
  *
- *   loadPeriod(key)        → Promise of {period, label, commits: [...]}
- *   loaded(key)            → that data if it's already here, else undefined
+ *   loadPeriod(key, project?)  → Promise of {period, label, commits: [...]}
+ *   loaded(key, project?)      → that data if it's already here, else undefined
+ *       project = a project id (only its repos' commits) or '' for all work
  *   drawerView(view, data, onClose) → the drawer element
  *       view = {key, kind: 'ticket' | 'none' | 'all', id?}
  */
@@ -20,16 +21,24 @@ import { day, num } from '../../core/web/format.js';
 const promises = new Map();
 const data = new Map();
 
-export function loadPeriod(key) {
-  if (!promises.has(key)) {
-    promises.set(key, getJSON(`/api/period?key=${encodeURIComponent(key)}`)
-      .then((d) => { data.set(key, d); return d; })
-      .catch((e) => { promises.delete(key); throw e; }));
+export function loadPeriod(key, project = '') {
+  const id = `${project}|${key}`;
+  if (!promises.has(id)) {
+    const q = `key=${encodeURIComponent(key)}` + (project ? `&project=${encodeURIComponent(project)}` : '');
+    promises.set(id, getJSON(`/api/period?${q}`)
+      .then((d) => { data.set(id, d); return d; })
+      .catch((e) => { promises.delete(id); throw e; }));
   }
-  return promises.get(key);
+  return promises.get(id);
 }
 
-export const loaded = (key) => data.get(key);
+export const loaded = (key, project = '') => data.get(`${project}|${key}`);
+
+/** Forget fetched commits (after the projects were regrouped). */
+export function forget() {
+  promises.clear();
+  data.clear();
+}
 
 /** The commits a view shows. */
 export function commitsFor(view, d) {

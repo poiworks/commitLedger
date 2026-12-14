@@ -1,14 +1,17 @@
 <!doctype html>
 <html lang="en">
-
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Review before publishing · commit-ledger</title>
-  <!--
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review before publishing · commit-ledger</title>
+<!--
   The review page (steps 6 + 7) of commit-ledger, served by server.py from
   127.0.0.1 only. Nothing on this page is sent anywhere except back to that
   local server.
+
+  Layout, top to bottom: the project bar (one tab per project, always
+  visible) → the selected project's details → collapsible sections, each
+  for that project only → Review & export, the last step per project.
 
   This file is markup only. Styles: pages/review.css. Behaviour: pages/review.js,
   which loads each section's module from features/<name>/ (next to its
@@ -17,194 +20,211 @@
   All text from commits is inserted with textContent (never innerHTML), so a
   commit message containing HTML can't run in this page.
 -->
-  <link rel="stylesheet" href="/ui/pages/review.css">
+<link rel="stylesheet" href="/ui/pages/review.css">
 </head>
-
 <body>
-  <header>
-    <a href="/" style="color:var(--accent);text-decoration:none;font-weight:600">← Steps</a>
-    <h1>Review before publishing <span class="badge">Local only · nothing on this page leaves this computer</span></h1>
-    <span id="saveState">Loading…</span>
-  </header>
+<header>
+  <a href="/" class="back">← Steps</a>
+  <h1>Review before publishing</h1>
+  <span class="badge">Local only · nothing on this page leaves this computer</span>
+  <span id="saveState">Loading…</span>
+</header>
 
-  <div class="layout">
-    <nav>
-      <a href="#overview">Overview</a>
-      <a href="#words">Phrases &amp; words <span class="count" id="navWords"></span></a>
-      <a href="#timeline">Timeline <span class="count" id="navTimeline"></span></a>
-      <a href="#block">Block terms <span class="count" id="navBlock"></span></a>
-      <a href="#about">About you</a>
-      <a href="#publish">Check &amp; publish</a>
-    </nav>
+<!-- Project bar: always visible. One tab per project, with its export status (features/projects/projects.js). -->
+<div class="projbar">
+  <span class="projbar-label">Project</span>
+  <div class="ptabs" id="projectTabs" role="tablist" aria-label="Projects"></div>
+  <button class="manage-btn" id="manageProjects">Manage projects</button>
+</div>
 
-    <main>
-      <section id="overview">
-        <h2>Overview</h2>
-        <p class="lede">Built from your commits only. Commit messages and file names stay on this machine; you choose
-          which words and tickets become public below.</p>
-        <div id="coverageNotice"></div>
-        <div class="stats" id="stats"></div>
-      </section>
+<div class="layout">
+  <nav>
+    <a href="#details">Project details</a>
+    <a href="#overview">Overview</a>
+    <a href="#words">Phrases &amp; words <span class="count" id="navWords"></span></a>
+    <a href="#block">Block terms <span class="count" id="navBlock"></span></a>
+    <a href="#timeline">Timeline <span class="count" id="navTimeline"></span></a>
+    <a href="#about">About you</a>
+    <a href="#publish" class="nav-final">Review &amp; export <span class="count" id="navPublish"></span></a>
+    <div class="nav-tools"><button class="link" id="expandAll">Expand all</button> · <button class="link" id="collapseAll">Collapse all</button></div>
+  </nav>
 
-      <section id="words">
-        <h2>Phrases &amp; words</h2>
-        <p class="lede"><strong>Phrases</strong> come from your commit messages (“payment gateway”, “invoice pdf
-          export”); <strong>words</strong> come from the names of files and folders you changed (“billing”). Together
-          they make the cloud, which shows exactly what will be published. Click an item to hide it; <strong>shift-click
-            to feature it ★</strong>, or use the ★ in the tables. Featured items are always published, even below
-          <em>min commits</em>. Hiding a word never hides a phrase. Darker = used more recently.
-        </p>
-        <div class="controls">
-          <label>Min commits <input type="range" id="minCommits" min="1" max="15" step="1"><output
-              id="minCommitsOut"></output></label>
-          <label>Items in cloud <input type="range" id="maxCloud" min="20" max="250" step="10"><output
-              id="maxCloudOut"></output></label>
-        </div>
-        <div class="cloud" id="cloud" aria-label="Word cloud"></div>
-        <div class="legend"><span>used earlier</span><span class="bar"></span><span>used recently</span><span
-            class="legend-phrase">phrase</span><span class="legend-word">file-name word</span><span
-            class="legend-featured">★ featured</span></div>
-        <div class="chips" id="termChips"></div>
+  <main>
+    <!-- The selected project: what's published about it, and where it's exported. -->
+    <section id="details" class="pdetails"></section>
 
-        <div class="controls" style="margin-top:24px">
-          <input type="search" id="termSearch" placeholder="Search phrases and words…">
-          <label class="switch"><input type="checkbox" id="termShowHidden" checked> show hidden</label>
-        </div>
+    <section id="overview">
+      <div class="sec-head" data-section="overview">
+        <button class="sec-toggle" aria-expanded="true" aria-controls="overview-body"><span class="chev" aria-hidden="true"></span><h2>Overview</h2></button>
+        <span class="sec-summary" id="overviewSummary"></span>
+      </div>
+      <div class="sec-body" id="overview-body">
+      <p class="lede">Built from your commits only. Commit messages and file names stay on this machine; you choose which words and tickets become public below.</p>
+      <div id="coverageNotice"></div>
+      <div class="stats" id="stats"></div>
+      </div>
+    </section>
 
-        <h3 class="table-title">Phrases <span class="muted" id="phraseCount"></span>
-          <button class="link" id="phraseExpand">Expand all</button>
-        </h3>
-        <p class="lede" style="margin-bottom:8px">From your commit messages. 2–3 words that appeared together.</p>
-        <div class="tablewrap">
-          <table>
-            <thead>
-              <tr>
-                <th style="width:36px">Public</th>
-                <th style="width:30px" title="Featured">★</th>
-                <th>Phrase</th>
-                <th class="num">Commits</th>
-                <th class="num">Uses</th>
-                <th>First → last</th>
-                <th class="num">Span</th>
-                <th>Example messages</th>
-              </tr>
-            </thead>
-            <tbody id="phraseRows"></tbody>
-          </table>
-        </div>
-        <div class="pager" id="phrasePager"></div>
+    <section id="words">
+      <div class="sec-head" data-section="words">
+        <button class="sec-toggle" aria-expanded="true" aria-controls="words-body"><span class="chev" aria-hidden="true"></span><h2>Phrases &amp; words</h2></button>
+        <span class="sec-summary" id="wordsSummary"></span>
+      </div>
+      <div class="sec-body" id="words-body">
+      <p class="lede"><strong>Phrases</strong> come from your commit messages (“payment gateway”, “invoice pdf export”); <strong>words</strong> come from the names of files and folders you changed (“billing”). Together they make the cloud, which shows exactly what will be published. Click an item to hide it; <strong>shift-click to feature it ★</strong>, or use the ★ in the tables. Featured items are always published, even below <em>min commits</em>. Hiding a word never hides a phrase. Darker = used more recently.</p>
+      <div class="controls">
+        <label>Min commits <input type="range" id="minCommits" min="1" max="15" step="1"><output id="minCommitsOut"></output></label>
+        <label>Items in cloud <input type="range" id="maxCloud" min="20" max="250" step="10"><output id="maxCloudOut"></output></label>
+      </div>
+      <div class="cloud" id="cloud" aria-label="Word cloud"></div>
+      <div class="legend"><span>used earlier</span><span class="bar"></span><span>used recently</span><span class="legend-phrase">phrase</span><span class="legend-word">file-name word</span><span class="legend-featured">★ featured</span><button class="link crossed-btn" id="crossedOutBtn" hidden></button></div>
+      <div class="chips" id="termChips"></div>
 
-        <h3 class="table-title">Words from file names <span class="muted" id="wordCount"></span>
-          <button class="link" id="wordExpand">Expand all</button>
-        </h3>
-        <p class="lede" style="margin-bottom:8px">From the files and folders your commits changed, counted once per
-          commit.</p>
-        <div class="tablewrap">
-          <table>
-            <thead>
-              <tr>
-                <th style="width:36px">Public</th>
-                <th style="width:30px" title="Featured">★</th>
-                <th>Word</th>
-                <th class="num">Commits</th>
-                <th>First → last</th>
-                <th class="num">Span</th>
-                <th>Example files</th>
-              </tr>
-            </thead>
-            <tbody id="wordRows"></tbody>
-          </table>
-        </div>
-        <div class="pager" id="wordPager"></div>
-      </section>
+      <div class="controls" style="margin-top:24px">
+        <input type="search" id="termSearch" placeholder="Search phrases and words…">
+        <label class="switch"><input type="checkbox" id="termShowHidden" checked> show hidden</label>
+      </div>
 
-      <section id="timeline">
-        <h2>Timeline</h2>
-        <p class="lede">Your work by quarter or half-year. Write a short note for the periods that matter: what you
-          built, shipped, fixed or led. <strong>Each period's totals and your note are published</strong>; nothing else
-          from here is. The tickets, messages and keywords under “Jog my memory” stay on this page, only there to help
-          you write. No ticket id or keyword is ever tied to a date in the export.</p>
-        <div class="controls">
-          <label>Group by
-            <select id="periodSize">
-              <option value="quarter">Quarter</option>
-              <option value="half">Half-year</option>
-            </select>
-          </label>
-          <label class="switch"><input type="checkbox" id="includeTickets"> include ticket counts</label>
-          <button class="ai-btn" id="aiDraftAll" hidden>✨ Draft every empty period with AI</button>
-          <span class="muted" id="aiAllState"></span>
-        </div>
-        <p class="hint" id="aiHint"></p>
-        <div class="pchart" id="periodChart"></div>
-        <div class="legend">Bar height = commits · <span style="color:var(--accent);font-weight:600">dark</span> = has a
-          note · click a bar to jump to its period</div>
-        <h3 class="table-title">Periods <span class="muted" id="periodNoteCount"></span>
-          <button class="link" id="periodExpand">Expand all</button>
-        </h3>
-        <div id="periodList"></div>
-      </section>
+      <h3 class="table-title">Phrases <span class="muted" id="phraseCount"></span>
+        <button class="link" id="phraseExpand">Expand all</button>
+        <span class="bulk"><button class="link" id="phraseHideAll">Hide all</button> · <button class="link" id="phraseShowAll">Show all</button></span></h3>
+      <p class="lede" style="margin-bottom:8px">From your commit messages. 2–3 words that appeared together.</p>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th style="width:36px">Public</th><th style="width:30px" title="Featured">★</th><th>Phrase</th><th class="num">Commits</th><th class="num">Uses</th><th>First → last</th><th class="num">Span</th><th>Example messages</th></tr></thead>
+          <tbody id="phraseRows"></tbody>
+        </table>
+      </div>
+      <div class="pager" id="phrasePager"></div>
 
-      <section id="block">
-        <h2>Block terms</h2>
-        <p class="lede">Anything confidential, e.g. the client’s name, internal codenames or a ticket prefix. A block
-          term removes every word, phrase and ticket containing it, and publishing is refused if it appears anywhere in
-          the output, including text you typed.</p>
-        <div class="controls">
-          <input type="text" id="blockInput" placeholder="e.g. acme" style="max-width:260px">
-          <button id="blockAdd">Add</button>
-          <span class="muted" id="blockPreview"></span>
-        </div>
-        <div class="chips" id="blockChips"></div>
-      </section>
+      <h3 class="table-title">Words from file names <span class="muted" id="wordCount"></span>
+        <button class="link" id="wordExpand">Expand all</button>
+        <span class="bulk"><button class="link" id="wordHideAll">Hide all</button> · <button class="link" id="wordShowAll">Show all</button></span></h3>
+      <p class="lede" style="margin-bottom:8px">From the files and folders your commits changed, counted once per commit.</p>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th style="width:36px">Public</th><th style="width:30px" title="Featured">★</th><th>Word</th><th class="num">Commits</th><th>First → last</th><th class="num">Span</th><th>Example files</th></tr></thead>
+          <tbody id="wordRows"></tbody>
+        </table>
+      </div>
+      <div class="pager" id="wordPager"></div>
+      </div>
+    </section>
 
-      <section id="about">
-        <h2>About you</h2>
-        <p class="lede">Optional context shown with your charts. Write it as you would for a recruiter.</p>
-        <div class="grid2">
-          <label class="field"><span>Name</span><input type="text" id="pName"></label>
-          <label class="field"><span>Headline</span><input type="text" id="pHeadline"
-              placeholder="Senior frontend engineer · 4.5 years on a B2B billing platform"></label>
-        </div>
-        <label class="field" style="margin-top:14px;display:block"><span>About this work</span><textarea id="pAbout"
-            rows="4"></textarea></label>
-        <h3 style="margin:22px 0 10px;font-size:14px">Highlights</h3>
-        <div id="highlights"></div>
-        <button id="addHighlight">+ Add highlight</button>
-        <div class="controls" style="margin-top:20px">
-          <label class="switch"><input type="checkbox" id="includeHashes"> include commit hashes and salts (anyone can
-            recompute your seal; without them only leaf hashes are published)</label>
-        </div>
-      </section>
+    <section id="block">
+      <div class="sec-head" data-section="block">
+        <button class="sec-toggle" aria-expanded="true" aria-controls="block-body"><span class="chev" aria-hidden="true"></span><h2>Block terms</h2></button>
+        <span class="sec-summary" id="blockSummary"></span>
+      </div>
+      <div class="sec-body" id="block-body">
+      <p class="lede">Anything confidential, e.g. the client’s name, internal codenames or a ticket prefix. A block term removes every word, phrase and ticket containing it, and publishing is refused if it appears anywhere in the output, including text you typed.</p>
+      <div class="controls">
+        <input type="text" id="blockInput" placeholder="e.g. acme" style="max-width:260px">
+        <button id="blockAdd">Add</button>
+        <span class="muted" id="blockPreview"></span>
+      </div>
+      <div class="chips" id="blockChips"></div>
+      </div>
+    </section>
 
-      <section id="publish">
-        <h2>Check &amp; publish</h2>
-        <p class="lede">Builds <span class="mono">export/public.json</span> from scratch and scans every string in it
-          for block terms and anything that looks like a ticket id, and checks your seal still matches the data. Nothing
-          is written while there are errors. The timestamp proof is copied next to it as <span
-            class="mono">export/root.ots</span>.</p>
-        <div id="exportFile" class="pub-file"></div>
-        <div class="controls">
-          <button id="checkBtn">Check &amp; preview</button>
-          <span id="publishState" class="muted"></span>
-        </div>
-        <div class="findings" id="findings"></div>
-        <div id="previewSummary"></div>
-        <div class="pub-write-box">
-          <button id="publishBtn" class="primary pub-write" disabled>Write export/public.json</button>
-          <div class="pub-write-help" id="publishHelp">Run “Check &amp; preview” first.</div>
-        </div>
-        <div id="publishResult"></div>
-        <details id="jsonDetails" hidden>
-          <summary>Show the exact JSON that will be published</summary>
-          <pre class="json" id="jsonOut"></pre>
-        </details>
-      </section>
-    </main>
+    <section id="timeline">
+      <div class="sec-head" data-section="timeline">
+        <button class="sec-toggle" aria-expanded="true" aria-controls="timeline-body"><span class="chev" aria-hidden="true"></span><h2>Timeline</h2></button>
+        <span class="sec-summary" id="timelineSummary"></span>
+      </div>
+      <div class="sec-body" id="timeline-body">
+      <p class="lede">Your work by quarter or half-year. Write a short note for the periods that matter: what you built, shipped, fixed or led. <strong>Each period's totals and your note are published</strong>; nothing else from here is. The tickets, messages and keywords under “Jog my memory” stay on this page, only there to help you write. No ticket id or keyword is ever tied to a date in the export.</p>
+      <div class="controls">
+        <label>Group by
+          <select id="periodSize"><option value="quarter">Quarter</option><option value="half">Half-year</option></select>
+        </label>
+        <label class="switch"><input type="checkbox" id="includeTickets"> include ticket counts</label>
+        <button class="ai-btn" id="aiDraftAll" hidden>✨ Draft every empty period with AI</button>
+        <span class="muted" id="aiAllState"></span>
+      </div>
+      <p class="hint" id="aiHint"></p>
+      <div class="pchart" id="periodChart"></div>
+      <div class="legend">Bar height = commits · <span style="color:var(--accent);font-weight:600">dark</span> = has a note · click a bar to jump to its period</div>
+      <h3 class="table-title">Periods <span class="muted" id="periodNoteCount"></span>
+        <button class="link" id="periodExpand">Expand all</button></h3>
+      <div id="periodList"></div>
+      </div>
+    </section>
+
+    <section id="about">
+      <div class="sec-head" data-section="about">
+        <button class="sec-toggle" aria-expanded="true" aria-controls="about-body"><span class="chev" aria-hidden="true"></span><h2>About you</h2></button>
+        <span class="sec-summary" id="aboutSummary"></span>
+      </div>
+      <div class="sec-body" id="about-body">
+      <p class="lede">Optional context shown with your charts. Write it as you would for a recruiter.</p>
+      <div class="grid2">
+        <label class="field"><span>Name</span><input type="text" id="pName"></label>
+        <label class="field"><span>Headline</span><input type="text" id="pHeadline" placeholder="Senior frontend engineer · 4.5 years on a B2B billing platform"></label>
+      </div>
+      <label class="field" style="margin-top:14px;display:block"><span>About this work</span><textarea id="pAbout" rows="4"></textarea></label>
+      <h3 style="margin:22px 0 10px;font-size:14px">Highlights</h3>
+      <div id="highlights"></div>
+      <button id="addHighlight">+ Add highlight</button>
+      <div class="controls" style="margin-top:20px">
+        <label class="switch"><input type="checkbox" id="includeHashes"> include commit hashes and salts (anyone can recompute your seal; without them only leaf hashes are published)</label>
+      </div>
+      </div>
+    </section>
+
+    <section id="publish">
+      <div class="sec-head" data-section="publish">
+        <button class="sec-toggle" aria-expanded="true" aria-controls="publish-body"><span class="chev" aria-hidden="true"></span><h2>Review &amp; export</h2></button>
+        <span class="sec-summary" id="publishSummary"></span>
+      </div>
+      <div class="sec-body" id="publish-body">
+      <p class="lede">The last step for this project. Builds its <span class="mono">public.json</span> from scratch, scans every string in it for block terms and anything that looks like a ticket id, and checks the seals still match the data. That check runs by itself when you reach this section. <strong>Export</strong> writes the file and the timestamp proofs into the project's own folder; nothing is written while there are errors.</p>
+      <div id="exportFile" class="pub-file"></div>
+      <div class="findings" id="findings"></div>
+      <div id="previewSummary"></div>
+      <div class="pub-write-box">
+        <button id="publishBtn" class="primary pub-write" disabled>Export</button>
+        <button id="checkBtn" class="link">Check again</button>
+        <span id="publishState" class="muted"></span>
+        <div class="pub-write-help" id="publishHelp"></div>
+      </div>
+      <div id="publishResult"></div>
+      <details id="jsonDetails" hidden><summary>Show the exact JSON that will be published</summary><pre class="json" id="jsonOut"></pre></details>
+      </div>
+    </section>
+  </main>
+</div>
+<div id="tooltip"></div>
+
+<!-- "Manage projects" side panel: group repos into projects, leave one out (features/projects/projects.js) -->
+<div class="side-backdrop" id="projectsBackdrop" hidden></div>
+<aside class="side-panel wide" id="projectsPanel" hidden aria-label="Manage projects">
+  <div class="side-head">
+    <strong>Manage projects</strong>
+    <button class="side-close" id="projectsClose" title="Close (Esc)">×</button>
   </div>
-  <div id="tooltip"></div>
+  <div class="side-tools">
+    <p class="side-hint">Group your repos into projects: frontend and backend, two clients, a side project. Every repo starts as its own project, and each project is exported on its own, safe to send to that client. Moving a repo rebuilds the analysis (under a second). Repo names stay on this computer unless <span class="mono">EXPORT_REPO_NAMES</span> is on.</p>
+    <p class="muted" id="projectSummary" style="margin:0"></p>
+  </div>
+  <div class="side-list" id="projectList"></div>
+</aside>
 
-  <script type="module" src="/ui/pages/review.js"></script>
+<!-- "Crossed out" side panel (features/terms/crossed.js) -->
+<div class="side-backdrop" id="crossedOutBackdrop" hidden></div>
+<aside class="side-panel" id="crossedOut" hidden aria-label="Crossed-out phrases and words">
+  <div class="side-head">
+    <strong id="crossedOutTitle">Crossed out</strong>
+    <button class="side-close" id="crossedOutClose" title="Close (Esc)">×</button>
+  </div>
+  <div class="side-tools">
+    <input type="search" id="crossedOutSearch" placeholder="Search crossed-out phrases and words…">
+    <div class="side-tabs" id="crossedOutTabs" hidden></div>
+    <p class="side-hint">Crossed out in this project only. Bring back shows it again here.</p>
+  </div>
+  <div class="side-list" id="crossedOutList"></div>
+</aside>
+
+<script type="module" src="/ui/pages/review.js"></script>
 </body>
-
 </html>

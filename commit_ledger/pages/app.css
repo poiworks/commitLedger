@@ -177,7 +177,8 @@ label.f small {
 
 input[type=text],
 input[type=password],
-input[type=number] {
+input[type=number],
+input[type=date] {
   font: inherit;
   color: inherit;
   padding: 6px 9px;
@@ -342,7 +343,7 @@ td {
 }
 
 td.n {
-  text-align: right;
+  text-align: left;
   font-variant-numeric: tabular-nums;
 }
 

@@ -39,6 +39,12 @@ def details(db, provider, skip_merges):
         if not commit:
             break
 
+        # Outside the working window (it was changed after listing): don't
+        # spend a request on it. 'outside' commits aren't sealed or analysed.
+        if not source.in_window(commit["date"]):
+            db.mark_outside(commit)
+            continue
+
         # Merges diff against their first parent, which would count other
         # people's work on the merged branch as yours. Skipped by default.
         if commit["is_merge"] and skip_merges:
@@ -46,7 +52,8 @@ def details(db, provider, skip_merges):
             continue
 
         try:
-            db.mark_done(commit, provider.commit_stats(commit["repo_path"], commit["hash"]))
+            stats = provider.commit_stats(commit["repo_path"], commit["hash"])
+            db.mark_done(commit, stats)
         except HttpError as e:
             if e.status == 401:
                 raise
@@ -55,6 +62,12 @@ def details(db, provider, skip_merges):
             continue
 
         handled += 1
+        # One line per commit, like listing's one line per page. Repo, short
+        # hash, date and totals only: the message never goes in the log.
+        log.info("  %s %s %s  %d file%s +%d −%d"
+                 % (commit["repo"].split("/")[-1], commit["hash"][:10], commit["date"][:10],
+                    stats["files_changed"], "" if stats["files_changed"] == 1 else "s",
+                    stats["lines_added"], stats["lines_removed"]))
         if handled == 1 or handled % 25 == 0:
             left = db.count_pending(source.id)
             per_commit = (time.monotonic() - started) / handled

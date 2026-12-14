@@ -132,10 +132,12 @@
           <h2>Review</h2><span class="pill" id="p6"></span>
         </div>
         <div class="body">
-          <p class="lede">Word cloud and ticket timeline from your commit messages and file names. Hide anything under
-            NDA, block client names, give tickets public names. Commit messages never leave this computer.</p>
+          <p class="lede">Group your repos into projects, then review each one on its own: hide anything under NDA,
+            block client names, star your best work, write a note per period. Commit messages never leave this computer.
+          </p>
           <div class="row"><button class="primary" id="openReview">Open review</button><span class="note"
               id="reviewMsg"></span></div>
+          <div id="reviewInfo"></div>
         </div>
       </section>
 
@@ -145,9 +147,9 @@
           <h2>Export</h2><span class="pill" id="p7"></span>
         </div>
         <div class="body">
-          <p class="lede">Done from the bottom of the review page: a leak check, then <span
-              class="mono">export/public.json</span> and <span class="mono">export/root.ots</span>. Those two files are
-            what you upload to the site.</p>
+          <p class="lede">Done per project, from <strong>Review &amp; export</strong> at the bottom of the review page:
+            a leak check, then <span class="mono">export/&lt;project&gt;/public.json</span> and its <span
+              class="mono">seals/</span> folder. Each folder is what you upload to the site.</p>
           <div id="exportInfo"></div>
         </div>
       </section>

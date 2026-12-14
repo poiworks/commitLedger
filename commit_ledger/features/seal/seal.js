@@ -1,38 +1,67 @@
 /**
- * seal.js – steps 4 and 5: the seal (Merkle root) and its timestamp.
+ * seal.js – steps 4 and 5: seals (per repo, in batches) and their timestamps.
+ *
+ * Step 4 shows each repo with its seal batches: batch 1 is its first seal;
+ * batch 2, 3… seal commits a later refresh brought in, so older commits keep
+ * their earlier timestamp. "Seal new commits" seals whatever isn't sealed yet.
+ * Step 5 timestamps every batch that has no proof yet.
+ *
+ * Data: the status poll (app-store) → s.seal from features/seal/seal.py's seal_state().
  */
 import { $, el, put } from '../../core/web/dom.js';
 import { num, when } from '../../core/web/format.js';
 import { isBusy, runJob, subscribe } from '../../core/web/app-store.js';
 
+const repoLabel = (repo) => repo.split(':').slice(1).join(':') || repo;
+// Inline styles: app.css stays as it is (it has your own edits).
+const MUTED = 'color:var(--muted)';
+const OK = 'color:var(--ok);font-weight:600';
+const WARN = 'color:var(--warn);font-weight:600';
+const monthYear = (iso) => (iso ? new Date(iso).toLocaleDateString(undefined, { month: 'short', year: 'numeric' }) : '');
+
+function batchLine(b) {
+  return el('div', { style: 'padding:2px 0' },
+    el('b', { text: `Batch ${b.batch}` }),
+    ` · ${num(b.count)} commits · ${monthYear(b.firstDate)} – ${monthYear(b.lastDate)} · sealed ${when(b.createdAt)}`,
+    !b.current && el('span', { style: WARN, text: ' · changed since: will be sealed again' }));
+}
+
 function renderSeal(s) {
-  const seal = s.seal;
-  put($('sealInfo'), seal
-    ? [
-        el('dl', { class: 'kv' },
-          el('dt', { text: 'Root' }), el('dd', { class: 'mono hash', text: seal.root }),
-          el('dt', { text: 'Commits' }), el('dd', { text: num(seal.count) }),
-          el('dt', { text: 'Sealed' }), el('dd', { text: when(seal.createdAt) })),
-        !seal.current && el('div', { class: 'msg warn', text: 'Your data changed since sealing. Seal again, then timestamp again.' }),
-      ]
-    : el('div', { class: 'note', text: s.counts.pending ? 'Finish step 3 first.' : 'Not sealed yet.' }));
-  $('runSeal').disabled = isBusy(s) || !s.total || s.counts.pending > 0;
+  const seal = s.seal || { repos: [], batches: 0, unsealed: 0, stale: 0 };
+  const rows = seal.repos.map((r) => el('tr', {},
+    el('td', { class: 'mono', text: repoLabel(r.repo) }),
+    el('td', {}, r.batches.length ? r.batches.map(batchLine) : el('span', { style: MUTED, text: 'not sealed yet' })),
+    el('td', { class: 'n' },
+      r.pending ? el('span', { style: MUTED, text: `${num(r.pending)} waiting for details` })
+        : r.unsealed ? el('b', { text: `${num(r.unsealed)} to seal` }) : el('span', { style: OK, text: '✓' }))));
+  put($('sealInfo'),
+    seal.legacy && el('div', { class: 'msg warn', text: 'You have a seal from an earlier version (one for everything). Sealing now makes one per repo and keeps the old files in seal/legacy/.' }),
+    rows.length
+      ? el('table', {},
+          el('thead', {}, el('tr', {}, el('th', { text: 'Repo' }), el('th', { text: 'Seals' }), el('th', { style: 'text-align:right', text: 'New' }))),
+          el('tbody', {}, rows))
+      : el('div', { class: 'note', text: 'Collect commits and their details first (step 3).' }));
+  const todo = seal.unsealed + seal.stale;
+  $('runSeal').textContent = seal.batches ? (todo ? 'Seal new commits' : 'Everything sealed') : 'Seal';
+  $('runSeal').disabled = isBusy(s) || !todo;
 }
 
 function renderTimestamp(s) {
-  const ts = s.timestamp;
-  put($('stampInfo'), ts
-    ? [
-        el('dl', { class: 'kv' },
-          el('dt', { text: 'Timestamped' }), el('dd', { text: when(ts.createdAt) }),
-          el('dt', { text: 'Calendars' }), el('dd', { text: `${ts.calendars} accepted` }),
-          el('dt', { text: 'Proof file' }), el('dd', { class: 'mono hash', text: s.paths.ots })),
-        ts.matchesSeal
-          ? el('div', { class: 'msg ok', text: 'Pending in Bitcoin; confirmed within a few hours. Nothing more to do here.' })
-          : el('div', { class: 'msg warn', text: 'This timestamp is for an older seal. Timestamp again.' }),
-      ]
-    : el('div', { class: 'note hash', text: s.seal ? 'Will send only: ' + s.seal.root : 'Seal first (step 4).' }));
-  $('runStamp').disabled = isBusy(s) || !s.seal || !s.seal.current;
+  const seal = s.seal || { repos: [], unstamped: 0, batches: 0 };
+  const lines = seal.repos.flatMap((r) => r.batches.map((b) => el('tr', {},
+    el('td', { class: 'mono', text: `${repoLabel(r.repo)} · batch ${b.batch}` }),
+    el('td', {}, b.stamped
+      ? [el('span', { style: OK, text: `✓ ${when(b.stampedAt)}` }), el('span', { style: MUTED, text: ` · ${b.calendars} calendars` })]
+      : el('span', { class: 'hash', style: MUTED, text: b.current ? `not yet · will send only ${b.root.slice(0, 16)}…` : 'seal again first' })))));
+  put($('stampInfo'),
+    lines.length
+      ? [el('table', {},
+          el('thead', {}, el('tr', {}, el('th', { text: 'Seal' }), el('th', { text: 'Timestamp' }))),
+          el('tbody', {}, lines)),
+        seal.unstamped === 0 && el('div', { class: 'msg ok', text: 'Every seal is timestamped. Proofs are pending in Bitcoin and confirmed within a few hours.' })]
+      : el('div', { class: 'note', text: 'Seal first (step 4).' }));
+  $('runStamp').textContent = seal.unstamped ? `Timestamp ${seal.unstamped} new seal${seal.unstamped === 1 ? '' : 's'}` : 'Timestamp';
+  $('runStamp').disabled = isBusy(s) || !seal.unstamped;
 }
 
 export function init() {

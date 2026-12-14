@@ -7,7 +7,7 @@ public.json before it's written.
     * anything that looks like a ticket id (no ticket id is ever published)
   WARN
     * a phrase or file-name word you hid appears in text you typed yourself
-      (profile, highlights, timeline notes)
+      (profile, highlights, the project's name and description, timeline notes)
 
 Machine-made fields (hashes, salts, dates, the seal) can't leak and are skipped.
 """
@@ -16,7 +16,7 @@ import re
 
 from commit_ledger.features.block.block import block_terms
 
-_USER_TEXT = re.compile(r"^(profile|highlights|timeline\[\d+\]\.note)")
+_USER_TEXT = re.compile(r"^(profile|highlights|project\.(name|description)|timeline\[\d+\]\.note)")
 _WORDISH = re.compile(r"[a-z][a-z0-9]{2,}")
 _SKIP_FIELDS = re.compile(
     r"(^schema$|^generatedAt$|^periodSize$|^seal\.|\.(hash|salt|leaf|date|first|last|source|kind)$|^summary\.sources"
